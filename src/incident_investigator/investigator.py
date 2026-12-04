@@ -222,7 +222,7 @@ async def investigate(evidence: Evidence, model: Any | None) -> Report:
 
 
 def build_model(settings: Settings) -> ChatAnthropic | None:
-    if settings.anthropic_api_key is None:
+    if not settings.anthropic_api_key:
         return None
     return ChatAnthropic(
         model=settings.model,

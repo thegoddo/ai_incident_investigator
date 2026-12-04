@@ -34,3 +34,12 @@ def test_crashed_service_goes_silent_and_callers_fail():
     logs = simulate(START, seconds=60, seed=1, fault=fault)
     assert not [log for log in logs if log.service == "payments"]
     assert errors(logs, "checkout") > 0.9
+
+
+def test_a_caller_always_logs_after_the_service_it_called():
+    finished = {}
+    for log in simulate(START, seconds=20, seed=1):
+        finished.setdefault(log.trace_id, {})[log.service] = log.timestamp
+    orders = [t for t in finished.values() if "payments" in t]
+    assert orders
+    assert all(t["payments"] < t["checkout"] < t["gateway"] for t in orders)

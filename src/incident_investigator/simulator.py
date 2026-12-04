@@ -66,7 +66,8 @@ def simulate(
         own_ms = rng.lognormvariate(2.7, 0.35)
         if faulty and fault.kind == "latency":
             own_ms *= 1 + 24 * fault.severity
-        now = at + timedelta(milliseconds=own_ms)
+        # Most of the work comes before calling other services, the rest after they answer.
+        now = at + timedelta(milliseconds=own_ms * 0.7)
 
         problem = None
         for child, grandchildren in children.items():
@@ -74,6 +75,7 @@ def simulate(
             if not ok:
                 problem = f"call to {child} failed"
                 break
+        now += timedelta(milliseconds=own_ms * 0.3)
         if (
             problem is None
             and faulty
