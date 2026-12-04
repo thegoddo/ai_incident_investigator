@@ -1,0 +1,131 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from langchain_core.messages import AIMessage
+
+from incident_investigator.db import Incident
+from incident_investigator.evidence import Evidence
+from incident_investigator.investigator import investigate, run_investigation
+from incident_investigator.schemas import Anomaly, Deviation, Level, LogEvent
+from incident_investigator.store import record_anomaly, save_logs
+
+pytestmark = pytest.mark.integration
+
+T0 = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+class ScriptedModel:
+    """Stands in for Claude: plays back replies and remembers what it was sent."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.received = []
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    async def ainvoke(self, messages, **kwargs):
+        self.received.append(messages)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def call(name, **args):
+    return AIMessage("", tool_calls=[{"id": uuid4().hex, "name": name, "args": args}])
+
+
+def report(log_id, **changes):
+    fields = {
+        "summary": "Checkout fails because payments is down.",
+        "root_cause_service": "payments",
+        "root_cause": "The card provider returns HTTP 503.",
+        "confidence": "high",
+        "evidence": [{"log_id": str(log_id), "shows": "The provider failed first."}],
+        "next_steps": ["Switch to the backup provider."],
+    }
+    return call("submit_report", **(fields | changes))
+
+
+def error(service, ms, message):
+    return LogEvent(
+        timestamp=T0 + timedelta(milliseconds=ms),
+        service=service,
+        level=Level.ERROR,
+        message=message,
+        trace_id="t1",
+    )
+
+
+@pytest.fixture
+async def outage(sessions):
+    cause = error("payments", 10, "provider returned HTTP 503 for charge 77")
+    await save_logs(sessions, [cause, error("checkout", 20, "call to payments failed")])
+    for service, related in (("payments", []), ("checkout", ["payments"])):
+        incident = await record_anomaly(
+            sessions,
+            Anomaly(
+                id=uuid4(),
+                service=service,
+                window_start=T0,
+                window_end=T0 + timedelta(seconds=10),
+                score=900,
+                deviations=[Deviation(metric="error_rate", value=0.6, baseline=0, z_score=40)],
+                related_services=related,
+            ),
+        )
+    return incident, cause
+
+
+async def test_agent_uses_tools_then_reports(sessions, outage):
+    incident, cause = outage
+    model = ScriptedModel(call("top_errors"), report(cause.id))
+    result = await investigate(Evidence(sessions, incident), model)
+    assert result.method == "agent"
+    assert result.root_cause_service == "payments"
+    assert "provider returned HTTP <*>" in model.received[1][-1].content
+
+
+async def test_agent_must_correct_invented_evidence(sessions, outage):
+    incident, cause = outage
+    fake = uuid4()
+    model = ScriptedModel(report(fake), report(cause.id))
+    result = await investigate(Evidence(sessions, incident), model)
+    assert str(fake) in model.received[1][-1].content
+    assert [e.log_id for e in result.evidence] == [cause.id]
+
+
+async def test_agent_is_reminded_to_submit_its_report(sessions, outage):
+    incident, cause = outage
+    model = ScriptedModel(AIMessage("I think payments is down."), report(cause.id))
+    assert (await investigate(Evidence(sessions, incident), model)).method == "agent"
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        [RuntimeError("API is down")],
+        [AIMessage("", response_metadata={"stop_reason": "refusal"})],
+        [call("top_errors") for _ in range(50)],
+    ],
+    ids=["api error", "refusal", "never finishes"],
+)
+async def test_statistics_take_over_when_the_agent_cannot_finish(sessions, outage, replies):
+    incident, cause = outage
+    result = await investigate(Evidence(sessions, incident), ScriptedModel(*replies))
+    assert result.method == "statistical"
+    assert result.root_cause_service == "payments"
+    assert result.evidence[0].log_id == cause.id
+
+
+async def test_an_incident_is_investigated_once_per_revision(sessions, outage, settings):
+    incident, _ = outage
+    now = settings.model_copy(update={"settle_seconds": 0})
+    assert await run_investigation(sessions, now, incident.id, None)
+    assert not await run_investigation(sessions, now, incident.id, None)
+    async with sessions() as session:
+        saved = await session.get_one(Incident, incident.id)
+    assert saved.report["root_cause_service"] == "payments"
+    assert saved.investigated_revision == saved.revision

@@ -67,3 +67,8 @@ async def test_a_redelivered_anomaly_changes_nothing(sessions):
     assert (again.id, again.revision) == (first.id, 1)
     assert await count(sessions, Incident) == 1
     assert await count(sessions, AnomalyRow) == 1
+
+
+async def test_nul_bytes_do_not_break_storage(sessions):
+    await save_logs(sessions, [LogEvent(timestamp=T0, service="api", message="bad\x00byte")])
+    assert await count(sessions, Log) == 1

@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 
 class Level(StrEnum):
@@ -24,6 +24,11 @@ class LogEvent(BaseModel):
     message: str = Field(max_length=8000)
     trace_id: str | None = Field(default=None, max_length=64)
     latency_ms: float | None = Field(default=None, ge=0)
+
+    @field_validator("service", "message", "trace_id")
+    @classmethod
+    def drop_nul_bytes(cls, value: str | None) -> str | None:
+        return value and value.replace("\x00", "")  # PostgreSQL cannot store them.
 
     @property
     def is_error(self) -> bool:
@@ -53,3 +58,24 @@ class IncidentChanged(BaseModel):
     """Published when an incident opens or spreads to another service."""
 
     incident_id: UUID
+
+
+class Citation(BaseModel):
+    log_id: UUID
+    shows: str = Field(description="What this log line proves, in one sentence")
+
+
+class Findings(BaseModel):
+    """The result of an investigation."""
+
+    summary: str = Field(description="What happened and who was affected, in 1-3 sentences")
+    root_cause_service: str
+    root_cause: str = Field(description="What went wrong in that service")
+    confidence: Literal["low", "medium", "high"]
+    evidence: list[Citation] = Field(min_length=1, description="Log lines that support this")
+    next_steps: list[str] = Field(description="Concrete actions for the on-call engineer")
+
+
+class Report(Findings):
+    method: Literal["agent", "statistical"]
+    evidence: list[Citation]
