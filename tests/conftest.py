@@ -20,6 +20,7 @@ def settings():
             "topic_prefix": f"test-{uuid4().hex[:8]}.",
             "otlp_endpoint": None,
             "anthropic_api_key": None,
+            "gemini_api_key": None,
         }
     )
 

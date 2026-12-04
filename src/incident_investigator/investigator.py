@@ -9,8 +9,11 @@ from typing import Annotated, Any, TypedDict
 from uuid import UUID
 
 from langchain_anthropic import ChatAnthropic
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool, tool
+from langchain_core.utils.json_schema import dereference_refs
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from opentelemetry import trace
@@ -25,6 +28,7 @@ logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
 MAX_TURNS = 15
+DECLINED = {"refusal", "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"}  # Claude, then Gemini
 
 SYSTEM_PROMPT = """\
 You investigate production incidents for the on-call engineer. Anomaly detection has \
@@ -95,16 +99,21 @@ def build_tools(evidence: Evidence) -> list[BaseTool]:
 
 def build_graph(evidence: Evidence, model: Any):
     tools = {t.name: t for t in build_tools(evidence)}
+    schema = dereference_refs(Findings.model_json_schema())
+    schema.pop("$defs", None)  # Gemini does not accept shared definitions.
     submit = {
-        "name": "submit_report",
-        "description": "Finish the investigation with your conclusion.",
-        "input_schema": Findings.model_json_schema(),
+        "type": "function",
+        "function": {
+            "name": "submit_report",
+            "description": "Finish the investigation with your conclusion.",
+            "parameters": schema,
+        },
     }
     bound = model.bind_tools([*tools.values(), submit])
 
     async def agent(state: State) -> dict:
         with tracer.start_as_current_span("agent turn") as span:
-            reply = await bound.ainvoke(state["messages"], cache_control={"type": "ephemeral"})
+            reply = await bound.ainvoke(state["messages"])
             for name, value in (reply.usage_metadata or {}).items():
                 if isinstance(value, int):
                     span.set_attribute(f"gen_ai.usage.{name}", value)
@@ -142,7 +151,8 @@ def build_graph(evidence: Evidence, model: Any):
 
     def after_agent(state: State) -> str:
         reply = state["messages"][-1]
-        if reply.response_metadata.get("stop_reason") == "refusal":
+        outcome = reply.response_metadata
+        if (outcome.get("stop_reason") or outcome.get("finish_reason")) in DECLINED:
             return END
         return "use_tools" if reply.tool_calls else "remind"
 
@@ -228,16 +238,19 @@ async def investigate(evidence: Evidence, model: Any | None) -> Report:
     return await statistical_report(evidence)
 
 
-def build_model(settings: Settings) -> ChatAnthropic | None:
-    if not settings.anthropic_api_key:
-        return None
-    return ChatAnthropic(
-        model=settings.model,
-        api_key=settings.anthropic_api_key,
-        max_tokens=16000,
-        thinking={"type": "adaptive"},
-        effort="high",
-    )
+def build_model(settings: Settings) -> BaseChatModel | None:
+    if settings.anthropic_api_key:
+        return ChatAnthropic(
+            model=settings.anthropic_model,
+            api_key=settings.anthropic_api_key,
+            max_tokens=16000,
+            thinking={"type": "adaptive"},
+            effort="high",
+            model_kwargs={"cache_control": {"type": "ephemeral"}},
+        )
+    if settings.gemini_api_key:
+        return ChatGoogleGenerativeAI(model=settings.gemini_model, api_key=settings.gemini_api_key)
+    return None
 
 
 async def run_investigation(

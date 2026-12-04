@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     # How long to wait after an incident last spread before investigating it.
     settle_seconds: float = 15
 
-    # Without a key, incidents get the statistical report instead of the agent's.
+    # The agent uses Claude if its key is set, otherwise Gemini. Without any key, incidents
+    # get the statistical report instead.
     anthropic_api_key: SecretStr | None = None
-    model: str = "claude-opus-5-5"
+    anthropic_model: str = "claude-opus-5-5"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"
