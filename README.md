@@ -1,1 +1,106 @@
 # AI Incident Investigator
+
+Reads application logs, notices when a service starts misbehaving, groups related problems into one incident, and works out the root cause.
+
+```mermaid
+flowchart LR
+    apps[Applications] -->|POST /v1/logs| api[FastAPI]
+    api --> logs[[logs]]
+    logs --> storage --> pg[(PostgreSQL)]
+    logs --> detector <--> redis[(Redis)]
+    detector --> anomalies[[anomalies]] --> correlator --> pg
+    correlator --> incidents[[incidents]] --> investigator
+    investigator <-->|LangGraph tools| pg
+    investigator <--> claude[Claude]
+```
+
+Double-edged boxes are Kafka topics. Each worker is its own consumer group.
+
+## Try it
+
+You need Docker and Python 3.12.
+
+```bash
+cp .env.example .env          # optional: add an Anthropic API key to use the agent
+docker compose up -d --build
+pip install -e ".[dev]"
+incident-investigator demo    # or: --service cache --fault crash
+```
+
+The demo replays eight minutes of traffic from a simulated eight-service shop, with a fault in the last minute:
+
+```text
+Sending 19322 logs. Injected fault: errors in payments
+Waiting for the investigation...
+
+Affected services: checkout, gateway, payments
+Root cause: payments (medium confidence)
+
+Anomalies in checkout, gateway, payments.
+payments fails first in the affected traces. Surging error in payments: card provider returned HTTP <*> for charge <*>
+
+Evidence:
+  - card provider returned HTTP 503 for charge 7072  [log b120de1d-4145-14ad-b6a9-c5dab753e328]
+  - card provider returned HTTP 503 for charge 8249  [log b84e3675-c4a8-0935-f9b8-7b1e212b3d87]
+  - card provider returned HTTP 503 for charge 2597  [log 4d2d17d3-3071-bd80-e15c-d1452449b87d]
+
+Next steps:
+  - Check the health, recent deploys and dependencies of payments.
+```
+
+This is the statistical report, which is what you get without an API key.
+
+- API docs: http://127.0.0.1:8000/docs
+- Traces: http://127.0.0.1:16686. One trace follows a request from `POST /v1/logs` through Kafka to the investigation.
+
+## How it works
+
+**Detection.** Logs are counted in 10-second windows per service: volume, error rate and 95th-percentile latency. A window is anomalous when its Mahalanobis distance from that service's own history is too large (scikit-learn's `LedoitWolf` covariance). Time comes from the logs, not the clock, so replayed logs give the same result.
+
+**Correlation.** Services that appear in the same traces depend on each other. Anomalies that are close in time and in connected services become one incident.
+
+**Investigation.** A LangGraph agent gets the anomalies and read-only tools to search logs, compare error patterns with the time before the incident, and follow single requests. It must cite log lines. A citation that does not exist in the database is rejected and the agent has to correct it. If the model is unavailable, declines or never finishes, a statistical ranking writes the report.
+
+**Delivery.** Kafka delivers at least once, so every step can safely run twice. A batch that keeps failing is retried for about a minute and then moved to a dead-letter topic.
+
+## Results
+
+Measured by `python -m incident_investigator.evaluate` on simulated traffic: 280 injected faults and 44,800 fault-free service-windows. The alarm threshold was chosen on separate traffic (`--tune`).
+
+I started with an Isolation Forest and replaced it after measuring. It cannot extrapolate beyond the values it was trained on, which is where faults are.
+
+| Detector | Subtle fault windows caught at a 0.1% false-alarm rate |
+|---|---|
+| Isolation Forest | 3% |
+| Largest z-score | 73% |
+| Mahalanobis (used) | 80% |
+
+At the shipped threshold (100) the false-alarm rate is 0.009%.
+
+| Fault | Severity | Detected within 60 s | Median delay | Root cause ranked first |
+|---|---|---|---|---|
+| errors | 10% | 21/40 | 30 s | 22/40 |
+| errors | 20% | 39/40 | 10 s | 39/40 |
+| errors | 100% | 40/40 | 10 s | 40/40 |
+| latency | 10% | 40/40 | 10 s | 38/40 |
+| latency | 20% | 40/40 | 10 s | 40/40 |
+| latency | 100% | 40/40 | 10 s | 37/40 |
+| crash | 100% | 40/40 | 10 s | 35/40 |
+
+Severity 100% is an outage. At 10%, 6% of the service's requests fail, or its own processing takes 3.4 times as long. The root-cause column scores the statistical ranking, not the agent.
+
+## Limits
+
+- The numbers come from simulated traffic. Real logs are messier.
+- The detector runs as a single instance on a one-partition topic, because it needs logs in order.
+- If every service stops logging at once, it looks like a gap in the data and raises no alarm.
+- "Which service failed first" relies on reasonably synchronised clocks.
+- The API has no authentication, so the compose file binds it to localhost.
+
+## Development
+
+```bash
+docker compose up -d kafka redis postgres
+ruff check . && pytest              # tests use their own database and topics
+pytest -m "not integration"         # no services needed
+```
