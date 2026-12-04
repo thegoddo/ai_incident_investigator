@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -9,8 +10,13 @@ from incident_investigator.root_cause import to_template
 from incident_investigator.schemas import Anomaly, LogEvent
 
 
-async def save_logs(sessions: Sessions, logs: list[LogEvent]) -> None:
-    rows = [{**log.model_dump(), "template": to_template(log.message)} for log in logs]
+async def save_logs(
+    sessions: Sessions, logs: list[LogEvent], upload_id: UUID | None = None
+) -> None:
+    rows = [
+        {**log.model_dump(), "template": to_template(log.message), "upload_id": upload_id}
+        for log in logs
+    ]
     async with sessions.begin() as session:
         await session.execute(insert(Log).on_conflict_do_nothing(), rows)
 
@@ -24,7 +30,10 @@ async def record_anomaly(sessions: Sessions, anomaly: Anomaly) -> Incident:
 
         recent = await session.scalars(
             select(Incident)
-            .where(Incident.last_seen_at >= anomaly.window_start - MAX_GAP)
+            .where(
+                Incident.last_seen_at >= anomaly.window_start - MAX_GAP,
+                Incident.upload_name.is_(None),
+            )
             .order_by(Incident.started_at)
         )
         incident = next(
@@ -50,11 +59,5 @@ async def record_anomaly(sessions: Sessions, anomaly: Anomaly) -> Incident:
                 incident.revision += 1
                 incident.revised_at = now
 
-        session.add(
-            AnomalyRow(
-                incident_id=incident.id,
-                **anomaly.model_dump(mode="json", include={"deviations"}),
-                **anomaly.model_dump(exclude={"deviations", "related_services"}),
-            )
-        )
+        session.add(AnomalyRow.of(anomaly, incident.id))
         return incident

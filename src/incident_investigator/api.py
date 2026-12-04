@@ -1,19 +1,33 @@
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from pathlib import PurePath
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import select, text
 from sqlalchemy.orm import selectinload
 
-from incident_investigator.bus import LOGS, Bus
+from incident_investigator.bus import INCIDENTS, LOGS, Bus
 from incident_investigator.config import Settings
 from incident_investigator.db import Incident, connect
 from incident_investigator.evidence import Evidence
-from incident_investigator.schemas import CitedLog, Deviation, LogEvent, Report, Signals
+from incident_investigator.parsing import parse_logs
+from incident_investigator.schemas import (
+    Anomaly,
+    CitedLog,
+    Deviation,
+    IncidentChanged,
+    LogEvent,
+    Report,
+    Signals,
+)
+from incident_investigator.uploads import create_incident, find_anomalies
+
+MAX_UPLOAD = 50 << 20
 
 
 def not_from_the_future(log: LogEvent) -> LogEvent:
@@ -33,6 +47,18 @@ class Accepted(BaseModel):
     accepted: int
 
 
+class Upload(BaseModel):
+    logs: int
+    skipped: int
+    incident_id: UUID | None = Field(description="Empty if nothing in the file looks wrong")
+
+
+def decode(body: bytes) -> str:
+    # PowerShell saves redirected output as UTF-16.
+    utf16 = body.startswith((b"\xff\xfe", b"\xfe\xff"))
+    return body.decode("utf-16" if utf16 else "utf-8", errors="replace")
+
+
 class IncidentSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -40,6 +66,7 @@ class IncidentSummary(BaseModel):
     started_at: datetime
     last_seen_at: datetime
     services: list[str]
+    upload_name: str | None
     revision: int = Field(exclude=True)
     investigated_revision: int = Field(exclude=True)
     report: Report | None
@@ -82,10 +109,35 @@ def create_app(settings: Settings) -> FastAPI:
         await bus.publish(LOGS, *batch.logs)
         return Accepted(accepted=len(batch.logs))
 
+    @app.post("/v1/uploads", status_code=201)
+    async def upload_file(
+        request: Request, name: Annotated[str, Query(min_length=1, max_length=200)]
+    ) -> Upload:
+        """Analyse a log file, sent as the request body."""
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_UPLOAD:
+                raise HTTPException(413, f"The file is larger than {MAX_UPLOAD >> 20} MB.")
+
+        def read() -> tuple[list[LogEvent], int, list[Anomaly]]:
+            logs, skipped = parse_logs(decode(bytes(body)), default_service=PurePath(name).stem)
+            return logs, skipped, find_anomalies(logs) if logs else []
+
+        logs, skipped, anomalies = await asyncio.to_thread(read)
+        if not logs:
+            raise HTTPException(422, "No log lines found. Each one needs a timestamp.")
+        incident = await create_incident(sessions, name, logs, anomalies)
+        if incident:
+            await bus.publish(INCIDENTS, IncidentChanged(incident_id=incident.id))
+        return Upload(
+            logs=len(logs), skipped=skipped, incident_id=incident.id if incident else None
+        )
+
     @app.get("/v1/incidents", response_model=list[IncidentSummary])
     async def list_incidents(limit: Annotated[int, Query(ge=1, le=100)] = 20) -> Any:
         async with sessions() as session:
-            query = select(Incident).order_by(Incident.started_at.desc()).limit(limit)
+            query = select(Incident).order_by(Incident.revised_at.desc()).limit(limit)
             return list(await session.scalars(query))
 
     @app.get("/v1/incidents/{incident_id}", response_model=IncidentDetail)

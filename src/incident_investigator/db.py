@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from incident_investigator.config import Settings
+from incident_investigator.schemas import Anomaly
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -39,12 +40,15 @@ class Log(Base):
     template: Mapped[str]  # The message with its variable parts removed.
     trace_id: Mapped[str | None] = mapped_column(index=True)
     latency_ms: Mapped[float | None]
+    # The incident an uploaded log belongs to. Live logs have none.
+    upload_id: Mapped[UUID | None] = mapped_column(index=True)
 
 
 class Incident(Base):
     __tablename__ = "incidents"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    upload_name: Mapped[str | None]  # Set if the logs came from a file.
     started_at: Mapped[datetime]
     last_seen_at: Mapped[datetime]
     services: Mapped[list[str]]
@@ -66,6 +70,14 @@ class AnomalyRow(Base):
     window_end: Mapped[datetime]
     score: Mapped[float]
     deviations: Mapped[list[dict[str, Any]]]
+
+    @classmethod
+    def of(cls, anomaly: Anomaly, incident_id: UUID) -> "AnomalyRow":
+        return cls(
+            incident_id=incident_id,
+            **anomaly.model_dump(mode="json", include={"deviations"}),
+            **anomaly.model_dump(exclude={"deviations", "related_services"}),
+        )
 
 
 def connect(settings: Settings) -> tuple[AsyncEngine, Sessions]:

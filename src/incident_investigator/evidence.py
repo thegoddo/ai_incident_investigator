@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, select, text
 
 from incident_investigator.db import AnomalyRow, Incident, Log, Sessions
 from incident_investigator.root_cause import Suspect, rank_suspects
@@ -30,7 +30,9 @@ class Evidence:
         self._sessions = sessions
         self.incident = incident
         self.start, self.end = incident.started_at, incident.last_seen_at
-        self._during = Log.timestamp.between(self.start, self.end)
+        # Logs from an uploaded file never mix with live ones or with other files.
+        self._own = Log.upload_id == (incident.id if incident.upload_name else None)
+        self._during = and_(self._own, Log.timestamp.between(self.start, self.end))
 
     async def anomalies(self) -> list[AnomalyRow]:
         async with self._sessions() as session:
@@ -55,7 +57,8 @@ class Evidence:
 
     async def top_errors(self, service: str | None = None) -> list[dict]:
         """Error patterns, with how often each occurred in an equally long period before."""
-        before = Log.timestamp.between(self.start - (self.end - self.start), self.start)
+        earlier = self.start - (self.end - self.start)
+        before = and_(self._own, Log.timestamp >= earlier, Log.timestamp < self.start)
         during = func.count().filter(self._during)
         query = (
             select(
@@ -103,7 +106,7 @@ class Evidence:
         minutes_before: int = 0,
     ) -> list[Log]:
         since = self.start - timedelta(minutes=minutes_before)
-        query = select(Log).where(Log.timestamp.between(since, self.end))
+        query = select(Log).where(self._own, Log.timestamp.between(since, self.end))
         if service:
             query = query.where(Log.service == service)
         if contains:
@@ -114,7 +117,8 @@ class Evidence:
             return list(await session.scalars(query.order_by(Log.timestamp).limit(40)))
 
     async def trace(self, trace_id: str) -> list[Log]:
-        query = select(Log).where(Log.trace_id == trace_id).order_by(Log.timestamp).limit(100)
+        query = select(Log).where(self._own, Log.trace_id == trace_id)
+        query = query.order_by(Log.timestamp).limit(100)
         async with self._sessions() as session:
             return list(await session.scalars(query))
 
@@ -135,10 +139,12 @@ class Evidence:
         return cited
 
     async def signals(self) -> Signals:
-        """The affected services over time, from five minutes before the incident."""
-        span = Log.timestamp.between(
-            self.start - timedelta(minutes=5), self.end + timedelta(seconds=20)
-        )
+        """The affected services over time: the whole file, or from five minutes before."""
+        span = self._own
+        if not self.incident.upload_name:
+            span &= Log.timestamp.between(
+                self.start - timedelta(minutes=5), self.end + timedelta(seconds=20)
+            )
         services = list(self.incident.services)
         blamed = (self.incident.report or {}).get("root_cause_service")
         if blamed and blamed not in services:
@@ -152,10 +158,10 @@ class Evidence:
                 )
             ).one()
             if first is None:
-                return Signals(start=self.start, bucket_seconds=2, services={})
+                return Signals(start=self.start, bucket_seconds=5, services={})
             first = first.replace(microsecond=0)
             length = (last - first).total_seconds()
-            seconds = max(2, math.ceil(length / 200))
+            seconds = max(5, math.ceil(length / 100))
             buckets = int(length // seconds)
             bucket = func.floor(func.extract("epoch", Log.timestamp - first) / seconds)
             rows = await session.execute(
@@ -177,5 +183,5 @@ class Evidence:
 
     async def missing_logs(self, ids: list[UUID]) -> list[UUID]:
         async with self._sessions() as session:
-            found = set(await session.scalars(select(Log.id).where(Log.id.in_(ids))))
+            found = set(await session.scalars(select(Log.id).where(self._own, Log.id.in_(ids))))
         return [i for i in ids if i not in found]

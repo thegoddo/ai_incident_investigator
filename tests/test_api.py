@@ -74,3 +74,25 @@ async def test_incidents_can_be_listed_and_read(client, sessions):
 
 async def test_unknown_incident_is_not_found(client):
     assert (await client.get(f"/v1/incidents/{uuid4()}")).status_code == 404
+
+
+async def test_an_uploaded_file_opens_an_incident(client):
+    text = "2026-12-04 10:00:00 ERROR [payments] card declined\nnot a log"
+    response = await client.post("/v1/uploads?name=a.log", content=text)
+    assert response.status_code == 201
+    result = response.json()
+    assert (result["logs"], result["skipped"]) == (1, 0)
+    incident = (await client.get(f"/v1/incidents/{result['incident_id']}")).json()
+    assert (incident["upload_name"], incident["services"]) == ("a.log", ["payments"])
+
+
+async def test_an_unreadable_file_is_rejected_with_a_reason(client):
+    response = await client.post("/v1/uploads?name=a.log", content="hello")
+    assert response.status_code == 422
+    assert "timestamp" in response.json()["detail"]
+
+
+async def test_files_saved_by_powershell_are_readable(client):
+    text = "2026-12-04 10:00:00 ERROR [payments] card declined"
+    response = await client.post("/v1/uploads?name=a.log", content=text.encode("utf-16"))
+    assert response.json()["logs"] == 1

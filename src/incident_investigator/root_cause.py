@@ -55,6 +55,16 @@ def rank_suspects(logs: list[LogEvent], anomalies: dict[str, list[Deviation]]) -
     if silent:
         return [Suspect(s, 1.0, "stopped logging") for s in sorted(silent)]
 
+    if failing:
+        # Nothing shows which service failed first, so the score stays low.
+        rates = {
+            s: max((d.value for d in ds if d.metric == "error_rate"), default=0)
+            for s, ds in anomalies.items()
+        }
+        total = sum(rates.values()) or 1
+        ranked = sorted(rates.items(), key=lambda item: -item[1])
+        return [Suspect(s, round(r / total / 2, 2), "has the most errors") for s, r in ranked]
+
     worst = {s: max((abs(d.z_score) for d in ds), default=0) for s, ds in anomalies.items()}
     total = sum(worst.values()) or 1
     ranked = sorted(worst.items(), key=lambda item: -item[1])

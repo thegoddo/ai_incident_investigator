@@ -13,13 +13,18 @@ FAULT_SECONDS = 60
 TIMEOUT = 600
 
 
+def live_incidents(client: httpx.Client) -> list[dict]:
+    incidents = client.get("/v1/incidents").raise_for_status().json()
+    return [incident for incident in incidents if not incident["upload_name"]]
+
+
 def play(url: str, service: str, kind: str) -> None:
     now = datetime.now(UTC)
     start = now - timedelta(seconds=SECONDS)
     fault = Fault(kind, service, now - timedelta(seconds=FAULT_SECONDS), now)
 
     with httpx.Client(base_url=url, timeout=30) as client:
-        for incident in client.get("/v1/incidents").raise_for_status().json():
+        for incident in live_incidents(client):
             last_seen = datetime.fromisoformat(incident["last_seen_at"])
             free_at = last_seen + MAX_GAP
             wait = (free_at - fault.start).total_seconds() + 10
@@ -41,7 +46,7 @@ def play(url: str, service: str, kind: str) -> None:
         print("Waiting for the investigation...")
         deadline = time.monotonic() + TIMEOUT
         while time.monotonic() < deadline:
-            for incident in client.get("/v1/incidents").raise_for_status().json():
+            for incident in live_incidents(client):
                 seen = datetime.fromisoformat(incident["last_seen_at"])
                 if seen > fault.start and incident["status"] == "investigated":
                     return show(incident, url)

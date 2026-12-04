@@ -62,3 +62,13 @@ def test_stray_errors_do_not_hide_a_slowdown():
     logs = [log("email", 10, "a", "invalid payload")]
     anomalies = {"orders-db": [deviation("p95_latency_ms", z=22)]}
     assert rank_suspects(logs, anomalies)[0].service == "orders-db"
+
+
+def test_without_traces_the_highest_error_rate_is_a_weak_suspect():
+    anomalies = {
+        "api": [deviation("error_rate", value=0.1)],
+        "cache": [deviation("error_rate", value=0.9)],
+    }
+    suspect = rank_suspects([], anomalies)[0]
+    assert suspect.service == "cache"
+    assert suspect.score <= 0.5

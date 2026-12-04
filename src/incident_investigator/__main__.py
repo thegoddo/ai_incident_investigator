@@ -4,6 +4,7 @@ import contextlib
 import logging
 
 import uvicorn
+from sqlalchemy import text
 
 from incident_investigator import demo
 from incident_investigator.api import create_app
@@ -19,6 +20,13 @@ async def initialise(settings: Settings) -> None:
     engine, _ = connect(settings)
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+        # For databases created before files could be uploaded.
+        for change in (
+            "ALTER TABLE logs ADD COLUMN IF NOT EXISTS upload_id uuid",
+            "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS upload_name text",
+            "CREATE INDEX IF NOT EXISTS ix_logs_upload_id ON logs (upload_id)",
+        ):
+            await connection.execute(text(change))
     await engine.dispose()
     async with Bus(settings) as bus:
         await bus.create_topics()

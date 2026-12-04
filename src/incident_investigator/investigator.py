@@ -263,7 +263,7 @@ async def run_investigation(
         if incident.investigated_revision >= incident.revision:
             return False
         quiet_for = (datetime.now(UTC) - incident.revised_at).total_seconds()
-        if quiet_for >= settings.settle_seconds:
+        if incident.upload_name or quiet_for >= settings.settle_seconds:
             break
         await asyncio.sleep(settings.settle_seconds - quiet_for)
 
