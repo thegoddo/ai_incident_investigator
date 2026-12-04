@@ -171,7 +171,8 @@ button {
 
 .station {
   position: relative;
-  height: clamp(4.5rem, 13vh, 8rem);
+  height: clamp(5.5rem, 13vh, 8rem);
+  padding-top: 1.75rem;
 }
 
 .station strong {
@@ -342,15 +343,15 @@ thead th {
   overflow-wrap: anywhere;
 }
 
-.request li:not([data-failed]) {
+.request li:not([data-failed], :has(mark)) {
   color: var(--faded);
 }
 
-.request li[data-failed] strong {
+.request strong {
   font-weight: 600;
 }
 
-.request li:not([data-failed]) strong {
+.request li:not([data-failed], :has(mark)) strong {
   font-weight: 400;
 }
 

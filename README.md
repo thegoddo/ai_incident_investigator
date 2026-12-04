@@ -2,6 +2,8 @@
 
 Reads application logs, notices when a service starts misbehaving, groups related problems into one incident, and works out the root cause.
 
+![An incident page. The headline reads "It probably started in payments." Below it, a strip chart shows errors surging in payments, checkout and gateway.](docs/screenshot.png)
+
 ```mermaid
 flowchart LR
     apps[Applications] -->|POST /v1/logs| api[FastAPI]
@@ -12,6 +14,7 @@ flowchart LR
     correlator --> incidents[[incidents]] --> investigator
     investigator <-->|LangGraph tools| pg
     investigator <--> claude[Claude]
+    pg --> web[Next.js]
 ```
 
 Double-edged boxes are Kafka topics. Each worker is its own consumer group.
@@ -50,6 +53,7 @@ Next steps:
 
 This is the statistical report, which is what you get without an API key.
 
+- Web app: http://127.0.0.1:3000
 - API docs: http://127.0.0.1:8000/docs
 - Traces: http://127.0.0.1:16686. One trace follows a request from `POST /v1/logs` through Kafka to the investigation.
 
@@ -60,6 +64,8 @@ This is the statistical report, which is what you get without an API key.
 **Correlation.** Services that appear in the same traces depend on each other. Anomalies that are close in time and in connected services become one incident.
 
 **Investigation.** A LangGraph agent gets the anomalies and read-only tools to search logs, compare error patterns with the time before the incident, and follow single requests. It must cite log lines. A citation that does not exist in the database is rejected and the agent has to correct it. If the model is unavailable, declines or never finishes, a statistical ranking writes the report.
+
+**Web app.** Each affected service gets a trace drawn from its own logs, like stations on a seismograph, with the suspected source in red. The page picks the signal that gave the source away: errors, response time or log volume.
 
 **Delivery.** Kafka delivers at least once, so every step can safely run twice. A batch that keeps failing is retried for about a minute and then moved to a dead-letter topic.
 
@@ -103,4 +109,6 @@ Severity 100% is an outage. At 10%, 6% of the service's requests fail, or its ow
 docker compose up -d kafka redis postgres
 ruff check . && pytest              # tests use their own database and topics
 pytest -m "not integration"         # no services needed
+
+cd web && bun install && bun --bun run dev   # http://localhost:3000, needs the API
 ```

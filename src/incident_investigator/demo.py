@@ -1,4 +1,4 @@
-"""Replays eight minutes of simulated traffic that ends in a fault, then shows the report."""
+"""Replays up to eight minutes of simulated traffic that ends in a fault, then shows the report."""
 
 import time
 from datetime import UTC, datetime, timedelta
@@ -17,18 +17,22 @@ def play(url: str, service: str, kind: str) -> None:
     now = datetime.now(UTC)
     start = now - timedelta(seconds=SECONDS)
     fault = Fault(kind, service, now - timedelta(seconds=FAULT_SECONDS), now)
-    logs = simulate(start, SECONDS, seed=int(now.timestamp()), fault=fault)
 
     with httpx.Client(base_url=url, timeout=30) as client:
         for incident in client.get("/v1/incidents").raise_for_status().json():
-            free_at = datetime.fromisoformat(incident["last_seen_at"]) + MAX_GAP
+            last_seen = datetime.fromisoformat(incident["last_seen_at"])
+            free_at = last_seen + MAX_GAP
             wait = (free_at - fault.start).total_seconds() + 10
             if wait > 0:
                 raise SystemExit(
                     f"The last incident is too recent, so this fault would be added to it. "
                     f"Try again in {wait:.0f} seconds."
                 )
+            # Continue after the previous demo instead of writing over its traffic.
+            start = max(start, last_seen + timedelta(seconds=15))
 
+        seconds = int((now - start).total_seconds())
+        logs = simulate(start, seconds, seed=int(now.timestamp()), fault=fault)
         print(f"Sending {len(logs)} logs. Injected fault: {kind} in {service}")
         for i in range(0, len(logs), 1000):
             batch = [log.model_dump(mode="json") for log in logs[i : i + 1000]]
