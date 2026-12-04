@@ -1,0 +1,435 @@
+:root {
+  color-scheme: light dark;
+  --cabinet: light-dark(#c9dad0, #14261f);
+  --paper: light-dark(#fbfdfb, #0b1813);
+  --rule: light-dark(#dde7e1, #1d3129);
+  --ink: light-dark(#10261f, #dfece5);
+  --faded: light-dark(#3a554b, #9bb5a9);
+  --blue-pen: light-dark(#2a5ca8, #4f86d6);
+  --red-pen: light-dark(#d4262c, #e5484d);
+
+  --margin: clamp(1.25rem, 5vw, 5rem);
+  --measure: 34rem;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: var(--cabinet);
+  color: var(--ink);
+  font: 400 1.125rem / 1.45 var(--font-anek), sans-serif;
+  font-stretch: 95%;
+}
+
+h1 {
+  font-size: clamp(2.75rem, 7.2vw, 6.5rem);
+  font-weight: 650;
+  font-stretch: 75%;
+  line-height: 0.95;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-stretch: 80%;
+  line-height: 1.2;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue-pen);
+  outline-offset: 3px;
+}
+
+.aside {
+  color: var(--faded);
+}
+
+.masthead {
+  padding: 1.25rem var(--margin);
+  font-weight: 600;
+}
+
+.masthead a {
+  text-decoration: none;
+}
+
+/* What happened and what to do */
+
+.finding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem);
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+  align-items: end;
+  padding: clamp(1.5rem, 5vh, 4rem) var(--margin) 3rem;
+}
+
+.finding p {
+  max-width: var(--measure);
+  margin-top: 0.75rem;
+}
+
+.finding h1 + p {
+  margin-top: 1.75rem;
+}
+
+.steps li {
+  margin-top: 0.75rem;
+}
+
+/* The strip of chart paper */
+
+.measures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 0 var(--margin) 0.75rem;
+}
+
+.measures button {
+  padding: 0.25rem 0;
+  color: var(--faded);
+  border-bottom: 3px solid transparent;
+}
+
+.measures button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  border-color: currentColor;
+}
+
+.paper {
+  position: relative;
+  padding: 2.5rem 0 1rem;
+  background: var(--paper);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.paper:focus-visible {
+  outline-offset: -3px;
+}
+
+.minute,
+.onset,
+.crosshair {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px solid var(--rule);
+  padding: 0.5rem 0 0 0.4rem;
+  font-size: 0.875rem;
+  color: var(--faded);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.onset {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+/* Incidents sit near the right edge of the paper, so the label goes to the left. */
+.onset span {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.25rem;
+}
+
+.crosshair {
+  border-color: var(--faded);
+}
+
+.station {
+  position: relative;
+  height: clamp(4.5rem, 13vh, 8rem);
+}
+
+.station strong {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: var(--margin);
+  font-weight: 600;
+  background: var(--paper);
+  padding-inline: 0.25rem;
+  margin-left: -0.25rem;
+}
+
+.station svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: record 1.8s linear;
+}
+
+.station path {
+  fill: none;
+  stroke: var(--blue-pen);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.station[data-source] path {
+  stroke: var(--red-pen);
+}
+
+.station path.rest {
+  stroke-width: 1px;
+}
+
+@keyframes record {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.reading {
+  position: absolute;
+  z-index: 2;
+  top: 2.5rem;
+  translate: 0.75rem;
+  display: grid;
+  padding: 0.6rem 0.9rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.reading[data-flip] {
+  translate: calc(-100% - 0.75rem);
+}
+
+.reading span::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 3px;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  background: light-dark(#7fa8e6, #2a5ca8);
+}
+
+.reading span[data-source]::before {
+  background: light-dark(#f0686c, #d4262c);
+}
+
+details {
+  padding: 0.75rem var(--margin) 0;
+  color: var(--faded);
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.scroll {
+  max-height: 20rem;
+  overflow: auto;
+  margin-top: 0.75rem;
+  background: var(--paper);
+}
+
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.3rem 1.25rem;
+  text-align: end;
+  font-weight: 400;
+}
+
+thead th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Evidence */
+
+.evidence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem clamp(2rem, 6vw, 6rem);
+  padding: 3.5rem var(--margin) 0;
+}
+
+.citations {
+  margin-top: 1rem;
+}
+
+.citations button {
+  width: calc(100% + 2rem);
+  padding: 0.6rem 1rem;
+  margin-inline: -1rem;
+  overflow-wrap: anywhere;
+}
+
+.citations button:hover {
+  background: color-mix(in srgb, var(--paper) 45%, transparent);
+}
+
+.citations button[aria-pressed="true"] {
+  background: var(--paper);
+}
+
+.citations small {
+  display: block;
+  font-size: 1rem;
+  color: var(--faded);
+}
+
+.request {
+  margin-top: 1rem;
+}
+
+.request li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.6rem 0;
+}
+
+.request time {
+  color: var(--faded);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.request strong,
+.request span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.request li:not([data-failed]) {
+  color: var(--faded);
+}
+
+.request li[data-failed] strong {
+  font-weight: 600;
+}
+
+.request li:not([data-failed]) strong {
+  font-weight: 400;
+}
+
+.request mark {
+  background: var(--paper);
+  color: inherit;
+  padding: 0.1rem 0.35rem;
+  margin-left: -0.35rem;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.provenance {
+  padding: 2.5rem var(--margin) 0;
+}
+
+/* Other incidents */
+
+.others {
+  padding: 3.5rem var(--margin) 5rem;
+}
+
+.others ul {
+  margin-top: 1rem;
+}
+
+.others li {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) auto;
+  justify-content: start;
+  gap: 1rem;
+  padding: 0.35rem 0;
+}
+
+.others span {
+  color: var(--faded);
+}
+
+/* Empty, missing and error pages */
+
+.notice {
+  padding: clamp(2rem, 12vh, 8rem) var(--margin);
+}
+
+.notice p {
+  max-width: var(--measure);
+  margin-top: 1.75rem;
+}
+
+.notice pre {
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--paper);
+  font-size: 1rem;
+}
+
+.notice button {
+  margin-top: 1.5rem;
+  padding: 0.6rem 1.25rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+@media (max-width: 48rem) {
+  .finding,
+  .evidence {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .station path {
+    stroke-width: 1.25px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .station svg {
+    animation: none;
+  }
+}
