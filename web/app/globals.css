@@ -161,7 +161,7 @@ button {
 /* Incidents sit near the right edge of the paper, so the label goes to the left. */
 .onset span {
   position: absolute;
-  right: 0.4rem;
+  right: calc(100% + 0.4rem);
   bottom: 0.25rem;
 }
 

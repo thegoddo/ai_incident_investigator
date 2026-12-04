@@ -177,3 +177,27 @@ async def test_citations_come_with_the_request_they_belong_to(sessions, outage):
     [cited] = await Evidence(sessions, incident).citations()
     assert cited.log.message == cause.message
     assert [log.service for log in cited.request] == ["payments", "checkout"]
+
+
+async def test_a_slowdown_is_shown_by_its_slowest_requests_not_by_a_stray_error(sessions):
+    slow = [
+        LogEvent(
+            timestamp=T0 + timedelta(seconds=s), service="orders-db", message="ok", latency_ms=ms
+        )
+        for s, ms in ((1, 20), (2, 900), (3, 700), (4, 800))
+    ]
+    await save_logs(sessions, [*slow, error("orders-db", 10, "request 5 rejected")])
+    incident = await record_anomaly(
+        sessions,
+        Anomaly(
+            id=uuid4(),
+            service="orders-db",
+            window_start=T0,
+            window_end=T0 + timedelta(seconds=10),
+            score=900,
+            deviations=[Deviation(metric="p95_latency_ms", value=900, baseline=20, z_score=25)],
+        ),
+    )
+    result = await investigate(Evidence(sessions, incident), None)
+    assert [e.shows for e in result.evidence] == ["Took 900 ms", "Took 800 ms", "Took 700 ms"]
+    assert "rejected" not in result.root_cause

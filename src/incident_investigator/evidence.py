@@ -90,6 +90,11 @@ class Evidence:
         async with self._sessions() as session:
             return list(await session.scalars(query.order_by(Log.timestamp).limit(3)))
 
+    async def slowest_logs(self, service: str) -> list[Log]:
+        query = select(Log).where(self._during, Log.service == service, Log.latency_ms.is_not(None))
+        async with self._sessions() as session:
+            return list(await session.scalars(query.order_by(Log.latency_ms.desc()).limit(3)))
+
     async def search_logs(
         self,
         service: str | None = None,

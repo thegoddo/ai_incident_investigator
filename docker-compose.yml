@@ -32,6 +32,14 @@ services:
     depends_on:
       init: { condition: service_completed_successfully }
 
+  web:
+    build: ./web
+    image: incident-investigator-web
+    environment:
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+
   kafka:
     image: docker.io/apache/kafka:4.1.0
     ports: ["127.0.0.1:19092:19092"]

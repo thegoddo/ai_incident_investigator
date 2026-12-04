@@ -8,7 +8,8 @@ const FAILED = new Set(["ERROR", "CRITICAL"]);
 export function Evidence({ evidence }: { evidence: CitedLog[] }) {
   const [selected, setSelected] = useState(0);
   const { request, log: cited } = evidence[Math.min(selected, evidence.length - 1)];
-  const begin = Date.parse(request[0].timestamp);
+  // Services log when they finish, so the request began before its first log line.
+  const begin = Math.min(...request.map((l) => Date.parse(l.timestamp) - (l.latency_ms ?? 0)));
 
   return (
     <section className="evidence">
