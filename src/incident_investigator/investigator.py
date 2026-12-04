@@ -193,18 +193,19 @@ async def statistical_report(evidence: Evidence) -> Report:
     if not suspects:
         raise LookupError(f"Incident {evidence.incident.id} has no anomalies")
     top = suspects[0]
-    patterns = await evidence.top_errors(top.service)
-    examples = await evidence.search_logs(top.service, errors_only=True)
-    if not examples:  # It crashed or is only slow: show what the others logged.
-        examples = await evidence.search_logs(errors_only=True)
-    pattern = f" Most frequent error: {patterns[0]['template']}" if patterns else ""
+    # A service that crashed or is only slow has no new errors, so use what the others logged.
+    patterns = await evidence.surging_errors(top.service) or await evidence.surging_errors()
+    examples = await evidence.examples(patterns[0]) if patterns else []
+    pattern = (
+        f" Surging error in {patterns[0]['service']}: {patterns[0]['template']}" if patterns else ""
+    )
     return Report(
         method="statistical",
         summary=f"Anomalies in {', '.join(evidence.incident.services)}.",
         root_cause_service=top.service,
         root_cause=f"{top.service} {top.reason}.{pattern}",
         confidence="medium" if top.score >= 0.7 else "low",
-        evidence=[Citation(log_id=log.id, shows=log.message) for log in examples[:3]],
+        evidence=[Citation(log_id=log.id, shows=log.message) for log in examples],
         next_steps=[f"Check the health, recent deploys and dependencies of {top.service}."],
     )
 

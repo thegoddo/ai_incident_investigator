@@ -129,3 +129,13 @@ async def test_an_incident_is_investigated_once_per_revision(sessions, outage, s
         saved = await session.get_one(Incident, incident.id)
     assert saved.report["root_cause_service"] == "payments"
     assert saved.investigated_revision == saved.revision
+
+
+async def test_statistical_report_cites_errors_that_surged_not_background_noise(sessions, outage):
+    incident, cause = outage
+    noise = [error("payments", 1, "request 5 rejected")]
+    noise += [error("payments", -5000 - i, f"request {i} rejected") for i in range(3)]
+    await save_logs(sessions, noise)
+    result = await investigate(Evidence(sessions, incident), None)
+    assert [e.log_id for e in result.evidence] == [cause.id]
+    assert "provider returned HTTP" in result.root_cause

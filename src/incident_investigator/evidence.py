@@ -64,6 +64,20 @@ class Evidence:
         async with self._sessions() as session:
             return [dict(row) for row in (await session.execute(query)).mappings()]
 
+    async def surging_errors(self, service: str | None = None) -> list[dict]:
+        patterns = await self.top_errors(service)
+        return [p for p in patterns if p["count"] > 2 * p["count_before_incident"]]
+
+    async def examples(self, pattern: dict) -> list[Log]:
+        query = select(Log).where(
+            self._during,
+            Log.level.in_(ERRORS),
+            Log.service == pattern["service"],
+            Log.template == pattern["template"],
+        )
+        async with self._sessions() as session:
+            return list(await session.scalars(query.order_by(Log.timestamp).limit(3)))
+
     async def search_logs(
         self,
         service: str | None = None,
