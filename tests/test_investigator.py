@@ -139,3 +139,41 @@ async def test_statistical_report_cites_errors_that_surged_not_background_noise(
     result = await investigate(Evidence(sessions, incident), None)
     assert [e.log_id for e in result.evidence] == [cause.id]
     assert "provider returned HTTP" in result.root_cause
+
+
+async def test_signals_show_each_service_over_time_including_silence(sessions, outage):
+    incident, _ = outage
+    healthy = [
+        LogEvent(
+            timestamp=T0 + timedelta(seconds=s), service="payments", message="ok", latency_ms=50
+        )
+        for s in (-20, 4, 12)
+    ]
+    await save_logs(sessions, healthy)
+    signals = await Evidence(sessions, incident).signals()
+    at = int((T0 - signals.start).total_seconds() // signals.bucket_seconds)
+    payments, checkout = signals.services["payments"], signals.services["checkout"]
+    assert (payments[at].count, payments[at].errors) == (1, 1)
+    assert payments[0].p95_latency_ms == 50
+    assert (checkout[at].errors, checkout[at + 2].count) == (1, 0)
+    assert len(payments) == len(checkout)
+
+
+async def test_signals_stop_where_the_logs_stop(sessions, outage):
+    incident, _ = outage
+    await save_logs(
+        sessions, [LogEvent(timestamp=T0 + timedelta(seconds=7), service="cron", message="x")]
+    )
+    signals = await Evidence(sessions, incident).signals()
+    end = signals.start + timedelta(
+        seconds=signals.bucket_seconds * len(signals.services["payments"])
+    )
+    assert end <= T0 + timedelta(seconds=7)
+
+
+async def test_citations_come_with_the_request_they_belong_to(sessions, outage):
+    incident, cause = outage
+    incident.report = {"evidence": [{"log_id": str(cause.id), "shows": "It failed first."}]}
+    [cited] = await Evidence(sessions, incident).citations()
+    assert cited.log.message == cause.message
+    assert [log.service for log in cited.request] == ["payments", "checkout"]

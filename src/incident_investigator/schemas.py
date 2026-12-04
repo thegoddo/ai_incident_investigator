@@ -79,3 +79,23 @@ class Findings(BaseModel):
 class Report(Findings):
     method: Literal["agent", "statistical"]
     evidence: list[Citation]
+
+
+class Reading(BaseModel):
+    """One service during one short stretch of time."""
+
+    count: int = 0
+    errors: int = 0
+    p95_latency_ms: float | None = None
+
+
+class Signals(BaseModel):
+    start: datetime
+    bucket_seconds: int
+    services: dict[str, list[Reading]]
+
+
+class CitedLog(BaseModel):
+    shows: str
+    log: LogEvent
+    request: list[LogEvent] = Field(description="Every log line of the same request, oldest first")

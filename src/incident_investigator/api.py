@@ -12,7 +12,8 @@ from sqlalchemy.orm import selectinload
 from incident_investigator.bus import LOGS, Bus
 from incident_investigator.config import Settings
 from incident_investigator.db import Incident, connect
-from incident_investigator.schemas import Deviation, LogEvent, Report
+from incident_investigator.evidence import Evidence
+from incident_investigator.schemas import CitedLog, Deviation, LogEvent, Report, Signals
 
 
 def not_from_the_future(log: LogEvent) -> LogEvent:
@@ -96,6 +97,21 @@ def create_app(settings: Settings) -> FastAPI:
         if incident is None:
             raise HTTPException(404, "Incident not found")
         return incident
+
+    async def load_evidence(incident_id: UUID) -> Evidence:
+        async with sessions() as session:
+            incident = await session.get(Incident, incident_id)
+        if incident is None:
+            raise HTTPException(404, "Incident not found")
+        return Evidence(sessions, incident)
+
+    @app.get("/v1/incidents/{incident_id}/signals")
+    async def read_signals(incident_id: UUID) -> Signals:
+        return await (await load_evidence(incident_id)).signals()
+
+    @app.get("/v1/incidents/{incident_id}/evidence")
+    async def read_evidence(incident_id: UUID) -> list[CitedLog]:
+        return await (await load_evidence(incident_id)).citations()
 
     @app.get("/health")
     async def health() -> dict[str, str]:

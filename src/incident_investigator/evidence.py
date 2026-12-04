@@ -1,16 +1,28 @@
 """Read-only queries about one incident, shared by the agent and the statistical report."""
 
+import math
 from collections import defaultdict
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from incident_investigator.db import AnomalyRow, Incident, Log, Sessions
 from incident_investigator.root_cause import Suspect, rank_suspects
-from incident_investigator.schemas import Deviation, Level, LogEvent
+from incident_investigator.schemas import (
+    CitedLog,
+    Deviation,
+    Level,
+    LogEvent,
+    Reading,
+    Signals,
+)
 
 ERRORS = (Level.ERROR, Level.CRITICAL)
+
+
+def to_event(log: Log) -> LogEvent:
+    return LogEvent.model_validate(log, from_attributes=True)
 
 
 class Evidence:
@@ -38,7 +50,7 @@ class Evidence:
         )  # fmt: skip
         async with self._sessions() as session:
             rows = await session.scalars(query.order_by(Log.timestamp).limit(5000))
-            logs = [LogEvent.model_validate(row, from_attributes=True) for row in rows]
+            logs = [to_event(row) for row in rows]
         return rank_suspects(logs, deviations)
 
     async def top_errors(self, service: str | None = None) -> list[dict]:
@@ -100,6 +112,63 @@ class Evidence:
         query = select(Log).where(Log.trace_id == trace_id).order_by(Log.timestamp).limit(100)
         async with self._sessions() as session:
             return list(await session.scalars(query))
+
+    async def citations(self) -> list[CitedLog]:
+        cited = []
+        for item in (self.incident.report or {}).get("evidence", []):
+            async with self._sessions() as session:
+                log = await session.get(Log, UUID(item["log_id"]))
+            if log:
+                request = await self.trace(log.trace_id) if log.trace_id else [log]
+                cited.append(
+                    CitedLog(
+                        shows=item["shows"],
+                        log=to_event(log),
+                        request=[to_event(r) for r in request],
+                    )
+                )
+        return cited
+
+    async def signals(self) -> Signals:
+        """The affected services over time, from five minutes before the incident."""
+        span = Log.timestamp.between(
+            self.start - timedelta(minutes=5), self.end + timedelta(seconds=20)
+        )
+        services = list(self.incident.services)
+        blamed = (self.incident.report or {}).get("root_cause_service")
+        if blamed and blamed not in services:
+            services.append(blamed)
+
+        async with self._sessions() as session:
+            # Stop where the logs stop, or missing data would look like silent services.
+            first, last = (
+                await session.execute(
+                    select(func.min(Log.timestamp), func.max(Log.timestamp)).where(span)
+                )
+            ).one()
+            if first is None:
+                return Signals(start=self.start, bucket_seconds=2, services={})
+            first = first.replace(microsecond=0)
+            length = (last - first).total_seconds()
+            seconds = max(2, math.ceil(length / 200))
+            buckets = int(length // seconds)
+            bucket = func.floor(func.extract("epoch", Log.timestamp - first) / seconds)
+            rows = await session.execute(
+                select(
+                    Log.service,
+                    bucket.label("bucket"),
+                    func.count().label("count"),
+                    func.count().filter(Log.level.in_(ERRORS)).label("errors"),
+                    func.percentile_cont(0.95).within_group(Log.latency_ms).label("p95_latency_ms"),
+                )
+                .where(span, Log.service.in_(services))
+                .group_by(Log.service, text("bucket"))
+            )
+            readings = {service: [Reading() for _ in range(buckets)] for service in services}
+            for row in rows.mappings():
+                if row["bucket"] < buckets:
+                    readings[row["service"]][int(row["bucket"])] = Reading.model_validate(dict(row))
+        return Signals(start=first, bucket_seconds=seconds, services=readings)
 
     async def missing_logs(self, ids: list[UUID]) -> list[UUID]:
         async with self._sessions() as session:
