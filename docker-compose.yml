@@ -1,6 +1,37 @@
 name: incident-investigator
 
+x-app: &app
+  build: .
+  image: incident-investigator
+  environment:
+    KAFKA_BOOTSTRAP: kafka:9092
+    REDIS_URL: redis://redis:6379/0
+    DATABASE_URL: postgresql+asyncpg://incidents:incidents@postgres:5432/incidents
+    OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
 services:
+  init:
+    <<: *app
+    command: ["init"]
+    depends_on:
+      kafka: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: ["api", "--host", "0.0.0.0"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      init: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on:
+      init: { condition: service_completed_successfully }
+
   kafka:
     image: docker.io/apache/kafka:4.1.0
     ports: ["127.0.0.1:19092:19092"]
