@@ -41,6 +41,7 @@ class Fault:
     service: str
     start: datetime
     end: datetime
+    severity: float = 1.0  # 1.0 is an outage, 0.1 is barely noticeable
 
     def hits(self, service: str, at: datetime) -> bool:
         return service == self.service and self.start <= at < self.end
@@ -64,7 +65,7 @@ def simulate(
 
         own_ms = rng.lognormvariate(2.7, 0.35)
         if faulty and fault.kind == "latency":
-            own_ms *= 25
+            own_ms *= 1 + 24 * fault.severity
         now = at + timedelta(milliseconds=own_ms)
 
         problem = None
@@ -73,7 +74,12 @@ def simulate(
             if not ok:
                 problem = f"call to {child} failed"
                 break
-        if problem is None and faulty and fault.kind == "errors" and rng.random() < 0.6:
+        if (
+            problem is None
+            and faulty
+            and fault.kind == "errors"
+            and rng.random() < 0.6 * fault.severity
+        ):
             problem = FAULT_MESSAGES[service].format(n=rng.randint(1000, 9999))
         if problem is None and rng.random() < 0.004:
             problem = f"request {rng.randint(1000, 9999)} rejected: invalid payload"

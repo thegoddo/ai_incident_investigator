@@ -1,11 +1,10 @@
 """Anomaly detection over fixed time windows of one service's logs.
 
-Two checks must agree before a window is reported:
-
-1. A robust z-score says *which* metric left its normal range, and only counts
-   harmful directions (a service getting faster is not an incident).
-2. An Isolation Forest, trained on the service's own recent history, confirms the
-   combination of metrics is unusual.
+Each window becomes a "harm" vector: how far log volume, error rate and latency moved
+from the service's recent median, counting only harmful directions (getting faster is
+not an incident). The anomaly score is the squared Mahalanobis distance of that vector
+from the service's own history, so a metric that is normally steady needs a much smaller
+move to stand out than one that is normally noisy.
 """
 
 from collections import defaultdict
@@ -13,12 +12,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import numpy as np
-from sklearn.ensemble import IsolationForest
+from sklearn.covariance import LedoitWolf
 
 from incident_investigator.schemas import Deviation
 
-MIN_HISTORY = 20
-Z_THRESHOLD = 5.0
+MIN_HISTORY = 30
+THRESHOLD = 100.0  # Chosen with `evaluate --tune`.
+
+METRICS = ("log_count", "error_rate", "p95_latency_ms")
+# The smallest spread each metric is assumed to have, in the units of `vector()`.
+# Without it, a perfectly steady baseline would turn tiny changes into huge scores.
+MIN_SPREAD = np.array([0.15, 0.015, 0.15])
+RIDGE = 0.01 * np.eye(len(METRICS))
 
 
 @dataclass(frozen=True)
@@ -60,51 +65,52 @@ class Detection:
 
 # The smallest spread each metric is assumed to have, in the units of `vector()`.
 # Without it, a perfectly steady baseline would turn tiny changes into huge z-scores.
-METRICS = ("log_count", "error_rate", "p95_latency_ms")
-MIN_SPREAD = np.array([0.15, 0.015, 0.15])
-
-
 def window_start(at: datetime, window_seconds: int) -> datetime:
     epoch = int(at.timestamp())
     return datetime.fromtimestamp(epoch - epoch % window_seconds, UTC)
 
 
-def find_deviations(history: list[WindowStats], current: WindowStats) -> list[Deviation]:
+def z_scores(history: list[WindowStats], windows: list[WindowStats]) -> np.ndarray:
     past = np.array([w.vector() for w in history])
     median = np.median(past, axis=0)
     spread = np.maximum(1.4826 * np.median(np.abs(past - median), axis=0), MIN_SPREAD)
-    z_scores = (np.array(current.vector()) - median) / spread
-
-    deviations = []
-    for metric, z in zip(METRICS, z_scores, strict=True):
-        harmful = abs(z) if metric == "log_count" else z
-        if harmful >= Z_THRESHOLD:
-            deviations.append(
-                Deviation(
-                    metric=metric,
-                    value=getattr(current, metric),
-                    baseline=float(np.median([getattr(w, metric) for w in history])),
-                    z_score=round(float(z), 1),
-                )
-            )
-    return deviations
+    return (np.array([w.vector() for w in windows]) - median) / spread
 
 
-def isolation_score(history: list[WindowStats], current: WindowStats) -> float:
-    """Positive means the forest considers the window an outlier."""
-    forest = IsolationForest(n_estimators=50, random_state=0)
-    forest.fit(np.array([w.vector() for w in history]))
-    return -float(forest.decision_function(np.array([current.vector()]))[0])
+def harm(z: np.ndarray) -> np.ndarray:
+    """Losing or gaining traffic is harmful; fewer errors or lower latency is not."""
+    return np.column_stack([np.abs(z[:, 0]), np.clip(z[:, 1:], 0, None)])
+
+
+def anomaly_score(history: list[WindowStats], current: WindowStats) -> float:
+    model = LedoitWolf().fit(harm(z_scores(history, history)))
+    offset = harm(z_scores(history, [current]))[0] - model.location_
+    return float(offset @ np.linalg.solve(model.covariance_ + RIDGE, offset))
+
+
+def explain(history: list[WindowStats], current: WindowStats) -> list[Deviation]:
+    """The metrics that moved by at least 3 spreads, or the one that moved the most."""
+    z = z_scores(history, [current])
+    size = harm(z)[0]
+    return [
+        Deviation(
+            metric=metric,
+            value=getattr(current, metric),
+            baseline=float(np.median([getattr(w, metric) for w in history])),
+            z_score=round(float(z[0, i]), 1),
+        )
+        for i, metric in enumerate(METRICS)
+        if size[i] >= min(3.0, size.max())
+    ]
 
 
 def detect(history: list[WindowStats], current: WindowStats) -> Detection | None:
     if len(history) < MIN_HISTORY:
         return None
-    deviations = find_deviations(history, current)
-    if not deviations:
-        return None  # Skips training a forest for the vast majority of windows.
-    score = isolation_score(history, current)
-    return Detection(round(score, 4), deviations) if score > 0 else None
+    score = anomaly_score(history, current)
+    if score < THRESHOLD:
+        return None
+    return Detection(round(score, 1), explain(history, current))
 
 
 def neighbours(window: dict[str, list[Observation]]) -> dict[str, set[str]]:
