@@ -5,10 +5,12 @@ const format = (options: Intl.DateTimeFormatOptions) =>
 const minute = format({ hour: "2-digit", minute: "2-digit" });
 const second = format({ hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const day = format({ day: "numeric", month: "long" });
+const short = format({ day: "numeric", month: "short" });
 
 type Time = string | number | Date;
 export const clock = (at: Time) => minute.format(new Date(at));
 export const preciseClock = (at: Time) => second.format(new Date(at));
+export const shortDate = (at: Time) => short.format(new Date(at));
 export const date = (at: Time) => day.format(new Date(at));
 
 export const list = (items: string[]) =>

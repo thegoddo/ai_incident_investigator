@@ -153,9 +153,9 @@ async def test_signals_show_each_service_over_time_including_silence(sessions, o
     signals = await Evidence(sessions, incident).signals()
     at = int((T0 - signals.start).total_seconds() // signals.bucket_seconds)
     payments, checkout = signals.services["payments"], signals.services["checkout"]
-    assert (payments[at].count, payments[at].errors) == (1, 1)
+    assert (payments[at].count, payments[at].errors) == (2, 1)
     assert payments[0].p95_latency_ms == 50
-    assert (checkout[at].errors, checkout[at + 2].count) == (1, 0)
+    assert (checkout[at].errors, checkout[at + 1].count) == (1, 0)
     assert len(payments) == len(checkout)
 
 

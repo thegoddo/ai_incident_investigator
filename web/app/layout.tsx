@@ -18,6 +18,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <body>
         <header className="masthead">
           <Link href="/">Incident Investigator</Link>
+          <Link href="/">Upload logs</Link>
         </header>
         {children}
         <KeepFresh />

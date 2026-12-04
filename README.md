@@ -1,19 +1,21 @@
 # AI Incident Investigator
 
-Reads application logs, notices when a service starts misbehaving, groups related problems into one incident, and works out the root cause.
+Upload a log file, or stream logs to it. It notices when a service starts misbehaving, groups related problems into one incident, and works out the root cause.
 
-![An incident page. The headline reads "It probably started in payments." Below it, a strip chart shows errors surging in payments, checkout and gateway.](docs/screenshot.png)
+![An investigation. The headline reads "It probably started in payments." Below it, charts show errors rising in payments, checkout and gateway during the incident.](docs/screenshot.png)
 
 ```mermaid
 flowchart LR
     apps[Applications] -->|POST /v1/logs| api[FastAPI]
+    files[Log files] -->|POST /v1/uploads| api
     api --> logs[[logs]]
+    api -->|uploaded incidents| incidents
     logs --> storage --> pg[(PostgreSQL)]
     logs --> detector <--> redis[(Redis)]
     detector --> anomalies[[anomalies]] --> correlator --> pg
     correlator --> incidents[[incidents]] --> investigator
     investigator <-->|LangGraph tools| pg
-    investigator <--> claude[Claude]
+    investigator <--> llm[Claude or Gemini]
     pg --> web[Next.js]
 ```
 
@@ -24,8 +26,15 @@ Double-edged boxes are Kafka topics. Each worker is its own consumer group.
 You need Docker and Python 3.12.
 
 ```bash
-cp .env.example .env          # optional: add an Anthropic API key to use the agent
+cp .env.example .env          # optional: add a Claude or Gemini API key to use the agent
 docker compose up -d --build
+```
+
+Open http://127.0.0.1:3000 and choose a log file, paste some lines, or try the sample. It reads JSON, CSV, logfmt, nginx, syslog, Docker, Spring Boot and plain text. Every entry needs a timestamp. If an API key is set, parts of your logs are sent to that provider.
+
+To see live detection instead, send simulated traffic:
+
+```bash
 pip install -e ".[dev]"
 incident-investigator demo    # or: --service cache --fault crash
 ```
@@ -65,7 +74,9 @@ This is the statistical report, which is what you get without an API key.
 
 **Investigation.** A LangGraph agent gets the anomalies and read-only tools to search logs, compare error patterns with the time before the incident, and follow single requests. It must cite log lines. A citation that does not exist in the database is rejected and the agent has to correct it. If the model is unavailable, declines or never finishes, a statistical ranking writes the report.
 
-**Web app.** Each affected service gets a trace drawn from its own logs, like stations on a seismograph, with the suspected source in red. The page picks the signal that gave the source away: errors, response time or log volume.
+**Uploaded files.** A file goes through the same detector in one pass. If it is too short to show what is normal, every service that logged errors is suspected. Its logs never mix with live ones.
+
+**Web app.** Each affected service gets a chart on a shared scale, with the suspected source in red and the incident shaded. The page opens on the signal that gave the source away: errors, response time or log volume.
 
 **Delivery.** Kafka delivers at least once, so every step can safely run twice. A batch that keeps failing is retried for about a minute and then moved to a dead-letter topic.
 

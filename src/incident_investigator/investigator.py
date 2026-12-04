@@ -214,7 +214,8 @@ async def statistical_report(evidence: Evidence) -> Report:
         examples = await evidence.examples(patterns[0]) if patterns else []
         cited = [Citation(log_id=x.id, shows=x.message) for x in examples]
         if patterns:
-            cause += f" Surging error in {patterns[0]['service']}: {patterns[0]['template']}"
+            error = patterns[0]["template"].partition("\n")[0]  # without its stack trace
+            cause += f" Surging error in {patterns[0]['service']}: {error}"
     return Report(
         method="statistical",
         summary=f"Anomalies in {', '.join(evidence.incident.services)}.",

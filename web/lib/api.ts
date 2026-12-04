@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
+export const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
 export type Report = {
   method: "agent" | "statistical";
@@ -16,6 +16,7 @@ export type Incident = {
   started_at: string;
   last_seen_at: string;
   services: string[];
+  upload_name: string | null;
   status: "investigating" | "investigated";
   report: Report | null;
 };
@@ -44,6 +45,7 @@ export type LogLine = {
   level: string;
   message: string;
   latency_ms: number | null;
+  trace_id: string | null;
 };
 
 export type CitedLog = { shows: string; log: LogLine; request: LogLine[] };

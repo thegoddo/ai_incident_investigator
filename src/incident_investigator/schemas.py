@@ -98,4 +98,6 @@ class Signals(BaseModel):
 class CitedLog(BaseModel):
     shows: str
     log: LogEvent
-    request: list[LogEvent] = Field(description="Every log line of the same request, oldest first")
+    request: list[LogEvent] = Field(
+        description="The log lines of the same request, or those leading up to it, oldest first"
+    )

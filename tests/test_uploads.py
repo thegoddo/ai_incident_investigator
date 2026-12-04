@@ -4,6 +4,7 @@ import pytest
 
 from incident_investigator.evidence import Evidence
 from incident_investigator.investigator import investigate
+from incident_investigator.parsing import parse_logs
 from incident_investigator.schemas import Level
 from incident_investigator.simulator import Fault, simulate
 from incident_investigator.store import record_anomaly, save_logs
@@ -59,3 +60,24 @@ async def test_uploads_and_live_logs_do_not_mix(sessions):
 
     anomaly = find_anomalies(logs)[0]
     assert (await record_anomaly(sessions, anomaly)).id != uploaded.id
+
+
+@pytest.mark.integration
+async def test_without_traces_the_evidence_shows_what_led_up_to_it(sessions):
+    text = """2026-12-04 10:00:00 INFO reloading config
+2026-12-04 10:00:04 ERROR connection refused
+Traceback:
+  File x.py"""
+    logs, _ = parse_logs(text, "app")
+    incident = await create_incident(sessions, "app.log", logs)
+    report = await investigate(Evidence(sessions, incident), None)
+    assert report.root_cause.endswith("connection refused")
+
+    incident.report = report.model_dump(mode="json")
+    [cited] = await Evidence(sessions, incident).citations()
+    assert [x.message.splitlines()[0] for x in cited.request] == [
+        "reloading config",
+        "connection refused",
+    ]
+    readings = (await Evidence(sessions, incident).signals()).services["app"]
+    assert [r.errors for r in readings] == [0, 0, 0, 0, 1]  # up to the very last line

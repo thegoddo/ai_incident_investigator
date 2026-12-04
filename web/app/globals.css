@@ -5,8 +5,8 @@
   --rule: light-dark(#dde7e1, #1d3129);
   --ink: light-dark(#10261f, #dfece5);
   --faded: light-dark(#3a554b, #9bb5a9);
-  --blue-pen: light-dark(#2a5ca8, #4f86d6);
-  --red-pen: light-dark(#d4262c, #e5484d);
+  --blue: light-dark(#2a5ca8, #4f86d6);
+  --red: light-dark(#d4262c, #e5484d);
 
   --margin: clamp(1.25rem, 5vw, 5rem);
   --measure: 34rem;
@@ -67,7 +67,7 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid var(--blue-pen);
+  outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
 
@@ -76,12 +76,91 @@ button {
 }
 
 .masthead {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 1.25rem var(--margin);
   font-weight: 600;
 }
 
-.masthead a {
+.masthead a:first-child {
   text-decoration: none;
+}
+
+/* Giving it logs */
+
+.start {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+  padding: clamp(1.5rem, 5vh, 4rem) var(--margin) 0;
+}
+
+.start p {
+  max-width: var(--measure);
+  margin-top: 1rem;
+}
+
+.start h1 + p {
+  margin-top: 1.75rem;
+}
+
+.upload {
+  padding: 1.5rem;
+  background: var(--paper);
+  outline: 2px dashed transparent;
+  outline-offset: -0.5rem;
+}
+
+.upload[data-dragging] {
+  outline-color: var(--blue);
+}
+
+.upload label {
+  font-weight: 600;
+}
+
+.upload textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--faded);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.upload textarea::placeholder {
+  color: var(--faded);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.actions button {
+  padding: 0.6rem 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.actions .primary {
+  padding-inline: 1.25rem;
+  background: var(--ink);
+  color: var(--paper);
+  text-decoration: none;
+}
+
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: progress;
 }
 
 /* What happened and what to do */
@@ -107,7 +186,7 @@ button {
   margin-top: 0.75rem;
 }
 
-/* The strip of chart paper */
+/* Charts */
 
 .measures {
   display: flex;
@@ -128,125 +207,55 @@ button {
   border-color: currentColor;
 }
 
-.paper {
-  position: relative;
-  padding: 2.5rem 0 1rem;
+.panel {
+  padding: 1rem var(--margin) 0.5rem;
   background: var(--paper);
-  cursor: crosshair;
-  touch-action: pan-y;
 }
 
-.paper:focus-visible {
-  outline-offset: -3px;
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 2rem;
+  font-size: 1rem;
 }
 
-.minute,
-.onset,
-.crosshair {
-  position: absolute;
-  inset-block: 0;
-  border-left: 1px solid var(--rule);
-  padding: 0.5rem 0 0 0.4rem;
-  font-size: 0.875rem;
-  color: var(--faded);
-  white-space: nowrap;
-  pointer-events: none;
+.during::before {
+  content: "";
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.5rem;
+  vertical-align: -0.15rem;
+  background: color-mix(in srgb, var(--red) 20%, transparent);
 }
 
-.onset {
-  border-color: var(--ink);
-  color: var(--ink);
+.service {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 1rem;
+  padding-top: 0.75rem;
 }
 
-/* Incidents sit near the right edge of the paper, so the label goes to the left. */
-.onset span {
-  position: absolute;
-  right: calc(100% + 0.4rem);
-  bottom: 0.25rem;
-}
-
-.crosshair {
-  border-color: var(--faded);
-}
-
-.station {
-  position: relative;
-  height: clamp(5.5rem, 13vh, 8rem);
-  padding-top: 1.75rem;
-}
-
-.station strong {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  left: var(--margin);
+.service h3 {
+  font-size: 1.125rem;
   font-weight: 600;
-  background: var(--paper);
-  padding-inline: 0.25rem;
-  margin-left: -0.25rem;
+  overflow-wrap: anywhere;
 }
 
-.station svg {
+.service small {
   display: block;
-  width: 100%;
-  height: 100%;
-  animation: record 1.8s linear;
-}
-
-.station path {
-  fill: none;
-  stroke: var(--blue-pen);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-}
-
-.station[data-source] path {
-  stroke: var(--red-pen);
-}
-
-.station path.rest {
-  stroke-width: 1px;
-}
-
-@keyframes record {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--red);
 }
 
 .reading {
-  position: absolute;
-  z-index: 2;
-  top: 2.5rem;
-  translate: 0.75rem;
-  display: grid;
-  padding: 0.6rem 0.9rem;
+  padding: 0.3rem 0.6rem;
   background: var(--ink);
   color: var(--paper);
-  font-size: 1rem;
+  font-size: 0.9375rem;
   white-space: nowrap;
-  pointer-events: none;
-}
-
-.reading[data-flip] {
-  translate: calc(-100% - 0.75rem);
-}
-
-.reading span::before {
-  content: "";
-  display: inline-block;
-  width: 0.75rem;
-  height: 3px;
-  margin-right: 0.5rem;
-  vertical-align: middle;
-  background: light-dark(#7fa8e6, #2a5ca8);
-}
-
-.reading span[data-source]::before {
-  background: light-dark(#f0686c, #d4262c);
 }
 
 details {
@@ -304,6 +313,7 @@ thead th {
   padding: 0.6rem 1rem;
   margin-inline: -1rem;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .citations button:hover {
@@ -326,7 +336,7 @@ thead th {
 
 .request li {
   display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr);
+  grid-template-columns: 4.5rem minmax(0, 1fr);
   gap: 1rem;
   padding: 0.6rem 0;
 }
@@ -340,6 +350,7 @@ thead th {
 .request strong,
 .request span {
   display: block;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
@@ -380,7 +391,7 @@ thead th {
 
 .others li {
   display: grid;
-  grid-template-columns: minmax(0, 14rem) auto;
+  grid-template-columns: minmax(0, 14rem) 11rem minmax(0, auto);
   justify-content: start;
   gap: 1rem;
   padding: 0.35rem 0;
@@ -424,13 +435,16 @@ thead th {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .station path {
-    stroke-width: 1.25px;
+  .start {
+    grid-template-columns: minmax(0, 1fr);
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .station svg {
-    animation: none;
+  .service {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .others li {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }

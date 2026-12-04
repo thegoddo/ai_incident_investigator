@@ -96,3 +96,9 @@ async def test_files_saved_by_powershell_are_readable(client):
     text = "2026-12-04 10:00:00 ERROR [payments] card declined"
     response = await client.post("/v1/uploads?name=a.log", content=text.encode("utf-16"))
     assert response.json()["logs"] == 1
+
+
+async def test_pasted_logs_need_no_name(client):
+    response = await client.post("/v1/uploads", content="2026-12-04 10:00:00 ERROR it broke")
+    incident = (await client.get(f"/v1/incidents/{response.json()['incident_id']}")).json()
+    assert (incident["upload_name"], incident["services"]) == ("pasted logs", ["app"])

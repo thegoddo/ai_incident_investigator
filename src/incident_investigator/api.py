@@ -27,7 +27,7 @@ from incident_investigator.schemas import (
 )
 from incident_investigator.uploads import create_incident, find_anomalies
 
-MAX_UPLOAD = 50 << 20
+MAX_UPLOAD = 20 << 20
 
 
 def not_from_the_future(log: LogEvent) -> LogEvent:
@@ -111,7 +111,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/v1/uploads", status_code=201)
     async def upload_file(
-        request: Request, name: Annotated[str, Query(min_length=1, max_length=200)]
+        request: Request, name: Annotated[str | None, Query(min_length=1, max_length=200)] = None
     ) -> Upload:
         """Analyse a log file, sent as the request body."""
         body = bytearray()
@@ -121,13 +121,13 @@ def create_app(settings: Settings) -> FastAPI:
                 raise HTTPException(413, f"The file is larger than {MAX_UPLOAD >> 20} MB.")
 
         def read() -> tuple[list[LogEvent], int, list[Anomaly]]:
-            logs, skipped = parse_logs(decode(bytes(body)), default_service=PurePath(name).stem)
+            logs, skipped = parse_logs(decode(bytes(body)), PurePath(name).stem if name else "app")
             return logs, skipped, find_anomalies(logs) if logs else []
 
         logs, skipped, anomalies = await asyncio.to_thread(read)
         if not logs:
             raise HTTPException(422, "No log lines found. Each one needs a timestamp.")
-        incident = await create_incident(sessions, name, logs, anomalies)
+        incident = await create_incident(sessions, name or "pasted logs", logs, anomalies)
         if incident:
             await bus.publish(INCIDENTS, IncidentChanged(incident_id=incident.id))
         return Upload(

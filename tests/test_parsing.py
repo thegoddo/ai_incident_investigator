@@ -50,7 +50,7 @@ def test_stack_traces_stay_with_their_log_line():
 
 def test_trace_and_latency_are_found_in_the_text():
     log = only("2026-12-04 10:00:00 INFO api: done trace_id=abc123 duration=35ms")
-    assert (log.trace_id, log.latency_ms) == ("abc123", 35)
+    assert (log.trace_id, log.latency_ms, log.message) == ("abc123", 35, "done")
 
 
 def test_level_is_guessed_from_the_message_when_missing():

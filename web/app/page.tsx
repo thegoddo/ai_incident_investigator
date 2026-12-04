@@ -1,18 +1,25 @@
-import { IncidentView } from "@/components/incident-view";
+import { IncidentList } from "@/components/incident-list";
+import { Upload } from "@/components/upload";
 import { getIncidents } from "@/lib/api";
 
 export default async function Home() {
   const incidents = await getIncidents();
-  if (incidents.length > 0) return <IncidentView id={incidents[0].id} incidents={incidents} />;
-
   return (
-    <main className="notice">
-      <h1>Nothing has gone wrong yet.</h1>
-      <p>
-        An incident appears here when a service starts failing, slows down or goes quiet. To see
-        one now, replay some traffic with a fault in it:
-      </p>
-      <pre>incident-investigator demo</pre>
+    <main>
+      <section className="start">
+        <div>
+          <h1>Find out what broke.</h1>
+          <p>
+            Give it your logs. It finds where the trouble started, why, and which log lines show it.
+          </p>
+          <p className="aside">
+            Reads JSON, CSV, nginx, syslog, Docker and plain text, up to 20 MB. Every entry needs a
+            timestamp.
+          </p>
+        </div>
+        <Upload />
+      </section>
+      <IncidentList title="Investigations" incidents={incidents} />
     </main>
   );
 }

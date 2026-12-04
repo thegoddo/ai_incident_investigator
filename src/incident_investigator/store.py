@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from incident_investigator.correlation import MAX_GAP, belongs_to
@@ -19,6 +19,9 @@ async def save_logs(
     ]
     async with sessions.begin() as session:
         await session.execute(insert(Log).on_conflict_do_nothing(), rows)
+        if upload_id:
+            # Without fresh statistics, PostgreSQL picks very slow plans for a new file.
+            await session.execute(text("ANALYZE logs"))
 
 
 async def record_anomaly(sessions: Sessions, anomaly: Anomaly) -> Incident:

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { CitedLog } from "@/lib/api";
+import { preciseClock } from "@/lib/format";
 
 const FAILED = new Set(["ERROR", "CRITICAL"]);
 
@@ -31,12 +32,14 @@ export function Evidence({ evidence }: { evidence: CitedLog[] }) {
         </ul>
       </div>
       <div>
-        <h2>How that request went</h2>
+        <h2>{cited.trace_id ? "How that request went" : "What led up to it"}</h2>
         <ol className="request">
           {request.map((log) => (
             <li key={log.id} data-failed={FAILED.has(log.level) || undefined}>
               <time dateTime={log.timestamp}>
-                {Math.round(Date.parse(log.timestamp) - begin)} ms
+                {cited.trace_id
+                  ? `${Math.round(Date.parse(log.timestamp) - begin)} ms`
+                  : preciseClock(log.timestamp)}
               </time>
               <div>
                 <strong>{log.service}</strong>

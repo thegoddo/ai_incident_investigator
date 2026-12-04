@@ -19,6 +19,7 @@ from incident_investigator.schemas import (
 )
 
 ERRORS = (Level.ERROR, Level.CRITICAL)
+BUCKETS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 86400)  # seconds
 
 
 def to_event(log: Log) -> LogEvent:
@@ -122,13 +123,20 @@ class Evidence:
         async with self._sessions() as session:
             return list(await session.scalars(query))
 
+    async def before(self, log: Log) -> list[Log]:
+        """The log with the lines leading up to it."""
+        query = select(Log).where(self._own, Log.timestamp <= log.timestamp)
+        query = query.order_by(Log.timestamp.desc()).limit(8)
+        async with self._sessions() as session:
+            return list(await session.scalars(query))[::-1]
+
     async def citations(self) -> list[CitedLog]:
         cited = []
         for item in (self.incident.report or {}).get("evidence", []):
             async with self._sessions() as session:
                 log = await session.get(Log, UUID(item["log_id"]))
             if log:
-                request = await self.trace(log.trace_id) if log.trace_id else [log]
+                request = await (self.trace(log.trace_id) if log.trace_id else self.before(log))
                 cited.append(
                     CitedLog(
                         shows=item["shows"],
@@ -161,8 +169,13 @@ class Evidence:
                 return Signals(start=self.start, bucket_seconds=5, services={})
             first = first.replace(microsecond=0)
             length = (last - first).total_seconds()
-            seconds = max(5, math.ceil(length / 100))
+            shortest = length / 100 if self.incident.upload_name else max(5, length / 100)
+            seconds = next((s for s in BUCKETS if s >= shortest), math.ceil(shortest))
             buckets = int(length // seconds)
+            if self.incident.upload_name:
+                # A file often ends with the crash, so its last bucket must be a full one.
+                buckets += 1
+                first = last - timedelta(seconds=buckets * seconds, microseconds=-1)
             bucket = func.floor(func.extract("epoch", Log.timestamp - first) / seconds)
             rows = await session.execute(
                 select(

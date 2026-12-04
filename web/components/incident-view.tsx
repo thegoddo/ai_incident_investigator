@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { Evidence } from "@/components/evidence";
-import { type Measure, Seismograph } from "@/components/seismograph";
+import { IncidentList } from "@/components/incident-list";
+import { type Measure, ServiceCharts } from "@/components/service-charts";
 import {
   type CitedLog,
   getEvidence,
@@ -57,7 +57,7 @@ export async function IncidentView({ id, incidents }: { id: string; incidents: I
         <div>
           <h1>
             {report
-              ? `${LEAD[report.confidence]} ${source}.`
+              ? `${incident.services.length > 1 ? LEAD[report.confidence] : "Something broke in"} ${source}.`
               : `Something is wrong in ${list(incident.services)}.`}
           </h1>
           {report?.method === "agent" && <p>{report.summary}</p>}
@@ -67,6 +67,7 @@ export async function IncidentView({ id, incidents }: { id: string; incidents: I
               : "The cause is being investigated. This page updates by itself."}
           </p>
           <p className="aside">
+            {incident.upload_name && `From ${incident.upload_name}. `}
             {date(incident.started_at)}, {clock(incident.started_at)} to{" "}
             {clock(incident.last_seen_at)} UTC.
             {report && others.length > 0 && ` Also affected: ${list(others)}.`}
@@ -85,12 +86,13 @@ export async function IncidentView({ id, incidents }: { id: string; incidents: I
         )}
       </section>
 
-      <Seismograph
+      <ServiceCharts
         key={`${id} ${source}`}
         signals={signals}
         services={inOrderReached(Object.keys(signals.services), source, evidence)}
         source={source}
         startedAt={incident.started_at}
+        endedAt={incident.last_seen_at}
         initialMeasure={tellingMeasure(incident)}
       />
 
@@ -98,28 +100,12 @@ export async function IncidentView({ id, incidents }: { id: string; incidents: I
 
       {report?.method === "statistical" && (
         <p className="aside provenance">
-          This report was ranked from log statistics. Add an Anthropic API key to have Claude
-          investigate.
+          This report was ranked from log statistics. Add a Claude or Gemini API key to have
+          AI investigate.
         </p>
       )}
 
-      {earlier.length > 0 && (
-        <nav className="others" aria-labelledby="others">
-          <h2 id="others">Other incidents</h2>
-          <ul>
-            {earlier.map((other) => (
-              <li key={other.id}>
-                <Link href={`/incidents/${other.id}`}>
-                  {other.report?.root_cause_service ?? list(other.services)}
-                </Link>
-                <span>
-                  {date(other.started_at)}, {clock(other.started_at)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      <IncidentList title="Other investigations" incidents={earlier} />
     </main>
   );
 }

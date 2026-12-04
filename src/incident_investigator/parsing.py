@@ -51,6 +51,10 @@ TRACE_IN_TEXT = re.compile(r"(?:trace|request|correlation)[-_ ]?id[\"']?[=: ]+\"
 LATENCY_IN_TEXT = re.compile(
     r"(?:duration|latency|took|elapsed)(?:_ms)?[=: ]+(\d+(?:\.\d+)?) ?(ms|s)?\b", re.I
 )
+# Already shown as fields of their own, so they only get in the way of reading the message.
+TRAILING_FIELDS = re.compile(
+    r"(?:\s+(?:(?:trace|request|correlation)_?id|duration|latency|elapsed)(?:_ms)?=\S+)+$", re.I
+)
 HTTP_STATUS = re.compile(r'HTTP/[\d.]+" ([45])\d\d\b')
 LOOKS_FAILED = re.compile(r"\b(?:error|exception|fatal|panic|traceback|failed|failure)\b", re.I)
 
@@ -97,7 +101,7 @@ def build(at: datetime, service: Any, level: Any, message: str, default: str, **
         timestamp=at,
         service=str(service or default)[:100],
         level=parse_level(level, message),
-        message=message[:8000],
+        message=(TRAILING_FIELDS.sub("", message) or message)[:8000],
         trace_id=str(trace)[:64] if trace else None,
         latency_ms=latency,
     )
