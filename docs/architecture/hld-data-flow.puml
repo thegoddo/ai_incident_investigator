@@ -1,0 +1,45 @@
+@startuml hld-data-flow
+title AI Incident Investigator - High-Level Design: End-to-End Flow
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+
+actor "Application\nor engineer" as user
+participant "Web app" as web
+participant "API" as api
+queue "Kafka" as kafka
+participant "Workers" as workers
+database "PostgreSQL" as pg
+cloud "LLM" as llm
+
+== Live logs ==
+user -> api : POST /v1/logs (batch of up to 1000)
+api -> kafka : logs
+api --> user : 202 Accepted
+kafka -> workers : storage: save logs
+workers -> pg : insert logs
+kafka -> workers : detector: count 10 s windows,\nscore against each service's history
+workers -> kafka : anomalies
+kafka -> workers : correlator: group anomalies into incidents
+workers -> pg : open or extend incident
+workers -> kafka : incidents (when opened or spread)
+kafka -> workers : investigator: wait until incident settles
+workers <-> llm : agent with read-only log tools
+workers -> pg : save report\n(agent, or statistical fallback)
+
+== Uploaded file ==
+user -> web : choose file / paste lines
+web -> api : POST /v1/uploads?name=...
+api -> api : parse, detect anomalies in one pass
+api -> pg : save logs and incident
+api -> kafka : incidents
+api --> web : 201 {logs, skipped, incident_id}
+kafka -> workers : investigator (no settle wait)
+
+== Reading results ==
+user -> web : open incident page
+web -> api : GET incident, signals, evidence
+api -> pg : query
+api --> web : incident, charts data, cited logs
+@enduml

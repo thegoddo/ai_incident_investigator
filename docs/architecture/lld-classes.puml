@@ -1,0 +1,232 @@
+@startuml lld-classes
+!pragma layout smetana
+title AI Incident Investigator - Low-Level Design: Modules and Classes
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "config" {
+  class Settings <<BaseSettings>> {
+    kafka_bootstrap: str
+    redis_url: str
+    database_url: str
+    otlp_endpoint: str | None
+    topic_prefix: str
+    window_seconds: int = 10
+    settle_seconds: float = 15
+    anthropic_api_key: SecretStr | None
+    anthropic_model: str
+    gemini_api_key: SecretStr | None
+    gemini_model: str
+  }
+}
+
+package "schemas (Pydantic messages)" {
+  class LogEvent {
+    id: UUID
+    timestamp: AwareDatetime
+    service: str
+    level: Level
+    message: str
+    trace_id: str | None
+    latency_ms: float | None
+    is_error: bool
+  }
+  class Anomaly {
+    id: UUID
+    service: str
+    window_start, window_end: datetime
+    score: float
+    deviations: list[Deviation]
+    related_services: list[str]
+  }
+  class Deviation {
+    metric: log_count | error_rate | p95_latency_ms
+    value, baseline, z_score: float
+  }
+  class IncidentChanged {
+    incident_id: UUID
+  }
+  class Findings {
+    summary: str
+    root_cause_service: str
+    root_cause: str
+    confidence: low | medium | high
+    evidence: list[Citation]
+    next_steps: list[str]
+  }
+  class Report {
+    method: agent | statistical
+  }
+  class Citation {
+    log_id: UUID
+    shows: str
+  }
+  class Signals
+  class CitedLog
+  Findings <|-- Report
+  Findings *-- Citation
+  Anomaly *-- Deviation
+}
+
+package "bus" {
+  class Bus {
+    -_producer: AIOKafkaProducer
+    +create_topics()
+    +publish(topic, *messages)
+    +consume(topic, group, model, handler, max_records, backoff)
+    -_handle(...): retry with backoff, then bury
+    -_bury(topic, records): to <topic>.dead
+  }
+}
+
+package "workers" {
+  class Resources <<dataclass>> {
+    settings: Settings
+    bus: Bus
+    sessions: Sessions
+    redis: Redis
+  }
+  class "WORKERS" as workersmap <<dict>> {
+    storage(r)
+    detector(r)
+    correlator(r)
+    investigator(r)
+    run_workers(settings, names)
+  }
+}
+
+package "detection / windows" {
+  class WindowStore {
+    +add(logs)
+    +close_due(publish)
+    +history(service): list[WindowStats]
+    -_is_complete(start): bool
+    -_analyse(start): list[Anomaly]
+    -_forget(start)
+  }
+  class Observation <<dataclass>> {
+    is_error: bool
+    latency_ms: float | None
+    trace_id: str | None
+  }
+  class WindowStats <<dataclass>> {
+    log_count: int
+    error_rate: float
+    p95_latency_ms: float
+    +from_observations(obs)
+    +vector(): list[float]
+  }
+  class Detection <<dataclass>> {
+    score: float
+    deviations: list[Deviation]
+  }
+  class "detection" as detfn <<module>> {
+    detect(history, current): Detection | None
+    anomaly_score(): Mahalanobis (LedoitWolf)
+    explain(): list[Deviation]
+    neighbours(window): services sharing traces
+    THRESHOLD = 100
+  }
+}
+
+package "store / correlation / uploads" {
+  class "store" as storefn <<module>> {
+    save_logs(sessions, logs, upload_id)
+    record_anomaly(sessions, anomaly): Incident
+  }
+  class "correlation" as corrfn <<module>> {
+    belongs_to(anomaly, services, last_seen)
+    MAX_GAP = 2 min
+  }
+  class "uploads" as upfn <<module>> {
+    find_anomalies(logs)
+    unusual_windows(logs)
+    failing_services(logs)
+    create_incident(sessions, name, logs, anomalies)
+  }
+  class "parsing" as parsefn <<module>> {
+    parse_logs(text, default_service): (logs, skipped)
+  }
+}
+
+package "investigation" {
+  class Evidence {
+    incident: Incident
+    +anomalies()
+    +suspects(): list[Suspect]
+    +top_errors(service)
+    +surging_errors(service)
+    +search_logs(...)
+    +trace(trace_id)
+    +slowest_logs(service)
+    +citations(): list[CitedLog]
+    +signals(): Signals
+    +missing_logs(ids)
+  }
+  class Suspect <<dataclass>> {
+    service: str
+    score: float
+    reason: str
+  }
+  class "investigator" as invfn <<module>> {
+    build_model(settings): ChatAnthropic | ChatGoogleGenerativeAI | None
+    build_graph(evidence, model): StateGraph
+    ask_agent(evidence, model): Findings | None
+    statistical_report(evidence): Report
+    investigate(evidence, model): Report
+    run_investigation(sessions, settings, id, model)
+  }
+  class "root_cause" as rcfn <<module>> {
+    to_template(message)
+    rank_suspects(logs, anomalies)
+  }
+}
+
+package "db (SQLAlchemy)" {
+  class Log
+  class Incident
+  class AnomalyRow
+  Incident "1" *-- "many" AnomalyRow
+}
+
+package "api" {
+  class "create_app(settings)" as app <<FastAPI>> {
+    POST /v1/logs
+    POST /v1/uploads
+    GET /v1/incidents
+    GET /v1/incidents/{id}
+    GET /v1/incidents/{id}/signals
+    GET /v1/incidents/{id}/evidence
+    GET /health
+  }
+}
+
+Resources o-- Settings
+Resources o-- Bus
+workersmap ..> Resources
+workersmap ..> WindowStore : detector
+workersmap ..> storefn : storage, correlator
+workersmap ..> invfn : investigator
+WindowStore ..> detfn
+WindowStore ..> Observation
+detfn ..> WindowStats
+detfn ..> Detection
+WindowStore ..> Anomaly : publishes
+storefn ..> corrfn
+storefn ..> rcfn : to_template
+storefn ..> Incident
+upfn ..> detfn
+upfn ..> storefn
+invfn ..> Evidence
+Evidence ..> Suspect
+Evidence ..> rcfn
+invfn ..> Report
+app ..> Bus
+app ..> parsefn
+app ..> upfn
+app ..> Evidence
+Bus ..> LogEvent
+@enduml

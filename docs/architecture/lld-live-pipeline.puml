@@ -1,0 +1,71 @@
+@startuml lld-live-pipeline
+title AI Incident Investigator - Low-Level Design: Live Log Pipeline
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+participant "Client" as client
+participant "api.ingest_logs" as api
+participant "Bus" as bus
+queue "logs" as tlogs
+participant "storage" as storage
+participant "detector\nWindowStore" as det
+database "Redis" as redis
+queue "anomalies" as tanom
+participant "correlator" as corr
+queue "incidents" as tinc
+participant "investigator" as inv
+database "PostgreSQL" as pg
+
+client -> api : POST /v1/logs {logs: [LogEvent]}
+api -> api : validate (1-1000 logs,\nno future timestamps)
+api -> bus : publish(LOGS, *logs)\n+ trace context headers
+bus -> tlogs
+api --> client : 202 {accepted}
+
+par storage consumer group
+  tlogs -> storage : batch (<= 500)
+  storage -> pg : INSERT logs ON CONFLICT DO NOTHING\n(with template)
+else detector consumer group
+  tlogs -> det : batch (<= 500)
+  det -> redis : add(): HSET window by log id,\nupdate open windows and watermark
+  det -> redis : close_due(): windows older than\nwatermark - 10 s - 5 s grace
+  loop each due window
+    alt window is complete (no gap)
+      det -> det : _analyse(): WindowStats per service,\nneighbours from shared traces,\ndetect() vs history (score > 100)
+      det -> tanom : publish anomalies
+      det -> redis : append to history\n(unless anomalous, until 90 in a row)
+    end
+    det -> redis : _forget(): mark closed, drop window
+  end
+end
+
+tanom -> corr : Anomaly batch
+loop each anomaly
+  corr -> pg : record_anomaly(): already seen? return its incident
+  corr -> pg : find live incident within 2 min\nthat shares a service or trace neighbour
+  alt none
+    corr -> pg : open new incident (revision 1)
+  else found
+    corr -> pg : extend times; new service => revision + 1
+  end
+  corr -> pg : add AnomalyRow
+  opt investigated_revision < revision
+    corr -> tinc : IncidentChanged
+  end
+end
+
+tinc -> inv : IncidentChanged (max 1 record)
+loop until quiet for settle_seconds (15 s)
+  inv -> pg : load incident
+  inv -> inv : sleep
+end
+inv -> inv : investigate(Evidence, model)\n(see lld-investigation)
+inv -> pg : UPDATE report, investigated_revision = revision
+
+note over bus, inv
+  Offsets are committed only after a handler succeeds.
+  A failing batch is retried after 1, 2, 4, 8, 16, 30 s,
+  then copied to <topic>.dead. Every step is idempotent.
+end note
+@enduml

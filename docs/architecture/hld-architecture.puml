@@ -1,0 +1,61 @@
+@startuml hld-architecture
+!pragma layout smetana
+title AI Incident Investigator - High-Level Design: System Architecture
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultFontName Arial
+skinparam ArrowColor #555555
+skinparam rectangle {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+
+actor "On-call engineer" as engineer
+node "Monitored applications" as apps
+file "Log files\n(JSON, CSV, logfmt, nginx,\nsyslog, Docker, Spring Boot, text)" as files
+
+rectangle "docker compose: incident-investigator" {
+  component "Web app\n(Next.js, :3000)" as web
+  component "HTTP API\n(FastAPI, :8000)" as api
+  component "init\n(tables + topics)" as init
+
+  rectangle "worker process (one Kafka consumer group per worker)" as workers {
+    component "storage" as storage
+    component "detector\n(single instance)" as detector
+    component "correlator" as correlator
+    component "investigator\n(LangGraph agent)" as investigator
+  }
+
+  queue "Kafka\nlogs / anomalies / incidents\n+ *.dead topics" as kafka
+  database "PostgreSQL\nlogs, incidents, anomalies" as pg
+  database "Redis\ndetector windows\nand baselines" as redis
+  component "Jaeger\n(OpenTelemetry traces, :16686)" as jaeger
+}
+
+cloud "LLM provider\nClaude or Gemini\n(optional)" as llm
+
+engineer --> web : browse incidents,\nupload a file
+files --> web
+web --> api : REST (server side)
+apps --> api : POST /v1/logs
+api --> kafka : publish logs,\nuploaded incidents
+api --> pg : read incidents,\nstore uploads
+
+kafka --> storage : logs
+kafka --> detector : logs
+detector <--> redis
+detector --> kafka : anomalies
+kafka --> correlator : anomalies
+correlator --> pg
+correlator --> kafka : incidents
+kafka --> investigator : incidents
+investigator <--> pg : read-only tools,\nwrite report
+investigator <--> llm
+storage --> pg
+
+init ..> pg : create schema
+init ..> kafka : create topics
+api ..> jaeger : spans
+workers ..> jaeger : spans
+@enduml

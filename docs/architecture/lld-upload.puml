@@ -1,0 +1,46 @@
+@startuml lld-upload
+title AI Incident Investigator - Low-Level Design: File Upload
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+actor "Engineer" as user
+participant "Upload component\n(browser)" as ui
+participant "Next.js route\n/api/uploads" as route
+participant "api.upload_file" as api
+participant "parsing" as parse
+participant "uploads" as up
+database "PostgreSQL" as pg
+queue "incidents" as tinc
+participant "investigator" as inv
+
+user -> ui : drop file / paste lines / sample
+ui -> route : POST /api/uploads?name=file.log
+route -> api : POST /v1/uploads?name=... (body)
+alt API unreachable
+  route --> ui : 502 "The incident API is not answering."
+end
+api -> api : stream body, reject > 20 MB (413)
+api -> parse : parse_logs(decode(body), stem of name)
+note right : UTF-8 or UTF-16;\nJSON, CSV, logfmt, nginx,\nsyslog, Docker, Spring Boot, text
+parse --> api : logs, skipped
+alt no logs with timestamps
+  api --> route : 422
+end
+api -> up : find_anomalies(logs)
+up -> up : unusual_windows(): <= 200 windows ending\nat the last line, same detect()
+alt nothing found
+  up -> up : failing_services(): every\nservice that logged errors
+end
+up --> api : anomalies
+api -> up : create_incident(name, logs, anomalies)
+alt anomalies found
+  up -> pg : save_logs(upload_id = incident id) + ANALYZE
+  up -> pg : insert incident (upload_name) + AnomalyRows
+  api -> tinc : IncidentChanged
+end
+api --> route : 201 {logs, skipped, incident_id | null}
+route --> ui : same
+ui -> user : open /incidents/{id}
+tinc -> inv : investigate right away\n(uploads skip the settle wait;\nlogs scoped by upload_id)
+@enduml

@@ -1,0 +1,75 @@
+@startuml lld-data-model
+!pragma layout smetana
+title AI Incident Investigator - Low-Level Design: Data Model
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+hide circle
+hide empty methods
+
+package "PostgreSQL" {
+  entity "logs" as logs {
+    * id : uuid <<PK>>
+    --
+    * timestamp : timestamptz <<idx>>
+    * service : text
+    * level : text
+    * message : text
+    * template : text  (message with variable parts as <*>)
+    trace_id : text <<idx>>
+    latency_ms : float
+    upload_id : uuid <<idx>>  (incident of an uploaded file; null for live logs)
+    --
+    ix_logs_service_timestamp (service, timestamp)
+  }
+
+  entity "incidents" as incidents {
+    * id : uuid <<PK>>
+    --
+    upload_name : text  (null for live incidents)
+    * started_at : timestamptz
+    * last_seen_at : timestamptz
+    * services : text[]
+    * revision : int  (grows when the incident spreads)
+    * revised_at : timestamptz
+    * investigated_revision : int
+    report : jsonb  (Report)
+  }
+
+  entity "anomalies" as anomalies {
+    * id : uuid <<PK>>  (uuid5 of service + window)
+    --
+    * incident_id : uuid <<FK>> <<idx>>
+    * service : text
+    * window_start : timestamptz
+    * window_end : timestamptz
+    * score : float
+    * deviations : jsonb  (list[Deviation])
+  }
+}
+
+incidents ||--o{ anomalies : has
+incidents |o..o{ logs : "upload_id\n(uploaded files only)"
+
+package "Redis (detector state)" {
+  map "detector keys" as redis {
+    detector:window:<start>:<service> => hash log id -> [is_error, latency_ms, trace_id]
+    detector:open => zset of open window starts
+    detector:services => set of services seen
+    detector:watermark => zset: newest log time
+    detector:closed_until => last closed window end
+    detector:history:<service> => zset of last 120 WindowStats
+    detector:neighbours:<service> => set of services sharing traces
+    detector:streak:<service> => anomalous windows in a row
+  }
+}
+
+package "Kafka topics (1 partition each)" {
+  map "topics" as topics {
+    logs => LogEvent
+    anomalies => Anomaly
+    incidents => IncidentChanged
+    <topic>.dead => messages that kept failing
+  }
+}
+@enduml

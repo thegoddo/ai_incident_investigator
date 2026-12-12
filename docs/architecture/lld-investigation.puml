@@ -1,0 +1,50 @@
+@startuml lld-investigation
+title AI Incident Investigator - Low-Level Design: Investigation (LangGraph agent + fallback)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+start
+:run_investigation(incident_id);
+if (investigated_revision >= revision?) then (yes)
+  stop
+endif
+:build Evidence(sessions, incident);
+if (model configured?\n(Claude key, else Gemini key)) then (yes)
+  :ask_agent(): briefing = anomalies (<= 60)\n+ statistical suspects (top 5);
+  partition "LangGraph StateGraph (max 15 turns)" {
+    repeat :agent: model.invoke(messages)\nwith tools top_errors, search_logs,\nget_trace, submit_report;
+      if (stop/finish reason is a refusal?) then (yes)
+        break
+      endif
+      if (tool calls?) then (yes)
+        :use_tools: run calls in parallel;
+        if (submit_report?) then (yes)
+          :validate Findings;\ncheck every cited log id exists;
+          note right: missing ids are returned\nas an error, so the agent\ncan correct its citations
+        endif
+      else (no)
+        :remind: "Call submit_report";
+      endif
+    repeat while (no accepted findings\nand turns < 15?) is (yes)
+  }
+  if (findings accepted?) then (yes)
+    :Report(method = "agent");
+  else (no / exception)
+    :statistical_report();
+  endif
+else (no)
+  :statistical_report();
+endif
+note right
+  **statistical_report**
+  top suspect from Evidence.suspects()
+  (first failing service in traces);
+  latency only: cite slowest logs,
+  otherwise cite examples of the
+  most surging error pattern.
+  confidence = medium if score >= 0.7
+end note
+:UPDATE incidents SET report,\ninvestigated_revision = revision;
+stop
+@enduml
