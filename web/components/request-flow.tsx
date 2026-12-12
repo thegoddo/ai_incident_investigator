@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { type CSSProperties, useState } from "react";
 import type { CitedLog } from "@/lib/api";
 import { preciseClock } from "@/lib/format";
@@ -22,14 +23,16 @@ export function RequestFlow({ requests, source }: { requests: CitedLog[]; source
       {requests.length > 1 && (
         <div className="measures" role="group" aria-label="Which request">
           {requests.map(({ log }, index) => (
-            <button
+            <Button
               key={log.id}
               type="button"
+              size="sm"
+              variant={index === selected ? "default" : "outline"}
               aria-pressed={index === selected}
               onClick={() => setSelected(index)}
             >
               Request at {preciseClock(log.timestamp)}.{log.timestamp.match(/\.(\d{3})/)?.[1] ?? "000"}
-            </button>
+            </Button>
           ))}
         </div>
       )}

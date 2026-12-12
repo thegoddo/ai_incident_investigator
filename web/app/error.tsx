@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { startTransition } from "react";
 
@@ -16,9 +17,9 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
       <h1>The incident API is not answering.</h1>
       <p>Check that it is running, then try again:</p>
       <pre>docker compose up -d</pre>
-      <button type="button" onClick={retry}>
+      <Button type="button" className="mt-6" onClick={retry}>
         Try again
-      </button>
+      </Button>
     </main>
   );
 }

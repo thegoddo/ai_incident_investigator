@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useRef, useState } from "react";
 
@@ -62,8 +65,11 @@ export function Upload() {
       onDragLeave={() => setDragging(false)}
       onDrop={drop}
     >
-      <label htmlFor="logs">Drop a log file here, or paste log lines</label>
-      <textarea
+      <Label htmlFor="logs" className="font-head">
+        Drop a log file here, or paste log lines
+      </Label>
+      <Textarea
+        className="mt-3 min-h-40 font-mono"
         id="logs"
         rows={8}
         spellCheck={false}
@@ -73,27 +79,25 @@ export function Upload() {
       />
       <div className="actions">
         {text.trim() ? (
-          <button
+          <Button
             type="button"
-            className="primary"
             disabled={reading !== null}
             onClick={() => analyse(text)}
           >
             Find the cause
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button
             type="button"
-            className="primary"
             disabled={reading !== null}
             onClick={() => picker.current?.click()}
           >
             Choose a log file
-          </button>
+          </Button>
         )}
-        <button type="button" disabled={reading !== null} onClick={trySample}>
+        <Button type="button" variant="outline" disabled={reading !== null} onClick={trySample}>
           Try a sample file
-        </button>
+        </Button>
         <input
           ref={picker}
           type="file"

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { OPEN_MODEL_KEY } from "@/components/model-key";
+import { Button } from "@/components/ui/button";
 
 /** Without a key, opens the key dialog; with one, asks the model to investigate again. */
 export function AskAgain({ id, model }: { id: string; model: string | null }) {
@@ -12,13 +13,12 @@ export function AskAgain({ id, model }: { id: string; model: string | null }) {
 
   if (!model) {
     return (
-      <button
+      <Button
         type="button"
-        className="button"
         onClick={() => window.dispatchEvent(new Event(OPEN_MODEL_KEY))}
       >
         Add an API key
-      </button>
+      </Button>
     );
   }
 
@@ -44,11 +44,11 @@ export function AskAgain({ id, model }: { id: string; model: string | null }) {
 
   return (
     <>
-      <button type="button" className="button" disabled={busy} onClick={() => void ask()}>
+      <Button type="button" disabled={busy} onClick={() => void ask()}>
         {busy ? "Asking…" : `Ask ${model} for a fix`}
-      </button>
+      </Button>
       {problem && (
-        <p className="key-problem" role="alert">
+        <p className="mt-3 font-bold text-destructive" role="alert">
           {problem}
         </p>
       )}

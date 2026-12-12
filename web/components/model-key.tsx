@@ -1,7 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { ModelChoice } from "@/lib/api";
 import { PROVIDER_NAME } from "@/lib/format";
 
@@ -14,7 +27,7 @@ const NONE: ModelChoice = { provider: null, model: null, source: null, key_ends:
 /** The masthead button that shows which model key is in use, and the dialog that changes it. */
 export function ModelKey() {
   const router = useRouter();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [isOpen, setOpen] = useState(false);
   const [choice, setChoice] = useState<ModelChoice>(NONE);
   const [provider, setProvider] = useState<Provider>("anthropic");
   const [key, setKey] = useState("");
@@ -32,7 +45,7 @@ export function ModelKey() {
     setProblem(null);
     setKey("");
     void load();
-    dialog.current?.showModal();
+    setOpen(true);
   }, [load]);
 
   useEffect(() => {
@@ -54,7 +67,7 @@ export function ModelKey() {
       setChoice(result);
       setKey("");
       router.refresh();
-      if (method === "PUT") dialog.current?.close();
+      if (method === "PUT") setOpen(false);
     } catch {
       setProblem("The app could not be reached. Is the dev server still running?");
     } finally {
@@ -71,80 +84,89 @@ export function ModelKey() {
 
   return (
     <>
-      <button type="button" className="key-button" onClick={open} data-set={name ? "" : undefined}>
+      <Button variant="outline" size="sm" onClick={open} className={name ? "font-mono" : undefined}>
         {name ? `${name} key …${choice.key_ends}` : "Add API key"}
-      </button>
-      <dialog ref={dialog} className="key-dialog" aria-labelledby="key-title">
-        <h2 id="key-title">Model API key</h2>
-        <p>
-          With a key, each investigation ends with a fix suggested by the model. Without one, you
-          get the verdict from log statistics only.
-        </p>
-        <p className="key-now" role="status">
-          {name
-            ? `In use: ${name} (${choice.model}), key ending ${choice.key_ends}, ${choice.source === "app" ? "added here" : "from .env"}.`
-            : "No key yet."}
-        </p>
-
-        <form onSubmit={save}>
-          <fieldset>
-            <legend>Provider</legend>
-            {(Object.keys(PROVIDER_NAME) as Provider[]).map((option) => (
-              <label key={option}>
-                <input
-                  type="radio"
-                  name="provider"
-                  value={option}
-                  checked={provider === option}
-                  onChange={() => setProvider(option)}
-                />{" "}
-                {PROVIDER_NAME[option]}
-              </label>
-            ))}
-          </fieldset>
-          <label className="key-field">
-            {provider === "anthropic" ? "Anthropic" : "Google AI Studio"} API key
-            <input
-              type="password"
-              value={key}
-              onChange={(event) => setKey(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              required
-              minLength={8}
-            />
-          </label>
-          {problem && (
-            <p className="key-problem" role="alert">
-              {problem}
+      </Button>
+      <Dialog open={isOpen} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <form onSubmit={save} className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>Model API key</DialogTitle>
+              <DialogDescription>
+                With a key, each investigation ends with a fix suggested by the model. Without one,
+                you get the verdict from log statistics only.
+              </DialogDescription>
+            </DialogHeader>
+            <p className="text-sm text-muted-foreground" role="status">
+              {name
+                ? `In use: ${name} (${choice.model}), key ending ${choice.key_ends}, ${choice.source === "app" ? "added here" : "from .env"}.`
+                : "No key yet."}
             </p>
-          )}
-          <div className="key-actions">
-            <button type="submit" className="button" disabled={busy !== null}>
-              {busy === "checking" ? "Checking key…" : name ? "Replace key" : "Save key"}
-            </button>
-            {choice.source === "app" && (
-              <button
-                type="button"
-                className="key-button"
-                disabled={busy !== null}
-                onClick={() => void change("DELETE")}
-              >
-                {busy === "removing" ? "Removing…" : "Remove key"}
-              </button>
-            )}
-            <button type="button" className="key-button" onClick={() => dialog.current?.close()}>
-              Close
-            </button>
-          </div>
-        </form>
 
-        <p className="aside">
-          The key is checked with a free request that lists the provider&apos;s models, then kept
-          in this app&apos;s database and used for every investigation. Only its last four
-          characters are ever shown. A key added here takes the place of one in <code>.env</code>.
-        </p>
-      </dialog>
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 font-head">Provider</legend>
+              <RadioGroup
+                value={provider}
+                onValueChange={(value) => setProvider(value as Provider)}
+                className="flex gap-6"
+              >
+                {(Object.keys(PROVIDER_NAME) as Provider[]).map((option) => (
+                  <div key={option} className="flex items-center gap-2">
+                    <RadioGroupItem value={option} id={`provider-${option}`} />
+                    <Label htmlFor={`provider-${option}`}>{PROVIDER_NAME[option]}</Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            </fieldset>
+
+            <div className="grid gap-2">
+              <Label htmlFor="model-key">
+                {provider === "anthropic" ? "Anthropic" : "Google AI Studio"} API key
+              </Label>
+              <Input
+                id="model-key"
+                type="password"
+                value={key}
+                onChange={(event) => setKey(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                required
+                minLength={8}
+                className="font-mono"
+              />
+            </div>
+
+            {problem && (
+              <Alert status="error" role="alert">
+                <AlertDescription>{problem}</AlertDescription>
+              </Alert>
+            )}
+
+            <p className="text-sm text-muted-foreground">
+              The key is checked with a free request that lists the provider&apos;s models, then
+              kept in this app&apos;s database and used for every investigation. Only its last four
+              characters are ever shown. A key added here takes the place of one in{" "}
+              <code className="font-mono">.env</code>.
+            </p>
+
+            <DialogFooter>
+              {choice.source === "app" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => void change("DELETE")}
+                >
+                  {busy === "removing" ? "Removing…" : "Remove key"}
+                </Button>
+              )}
+              <Button type="submit" disabled={busy !== null}>
+                {busy === "checking" ? "Checking key…" : name ? "Replace key" : "Save key"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -5,15 +5,16 @@ import {
   BarChart,
   CartesianGrid,
   ReferenceArea,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { Sized } from "@/components/sized";
 import type { Overview } from "@/lib/api";
 import { clock, preciseClock, shortDate } from "@/lib/format";
 
-const LABELS = 8;
+// One time label per ~110 px, so labels never overlap on a phone.
+const labelsFor = (width: number) => Math.max(2, Math.min(8, Math.floor(width / 110)));
 const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
 const whole = (n: number) => n.toLocaleString("en-GB");
 
@@ -40,8 +41,9 @@ export function VolumeChart({ overview }: { overview: Overview }) {
 
   return (
     <figure className="strip">
-      <ResponsiveContainer width="100%" height={260} initialDimension={{ width: 800, height: 260 }}>
-        <BarChart data={data} barCategoryGap={1} margin={{ top: 22, right: 4, bottom: 0, left: 0 }}>
+      <Sized height={260}>
+        {(width) => (
+        <BarChart width={width} height={260} data={data} barCategoryGap={1} margin={{ top: 22, right: 4, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--grid)" vertical horizontal />
           {incidents.map((incident) => (
             <ReferenceArea
@@ -66,7 +68,7 @@ export function VolumeChart({ overview }: { overview: Overview }) {
           <XAxis
             dataKey="at"
             tickFormatter={label}
-            interval={Math.max(0, Math.ceil(data.length / LABELS) - 1)}
+            interval={Math.max(0, Math.ceil(data.length / labelsFor(width)) - 1)}
             tickLine={false}
             axisLine={{ stroke: "var(--rule)" }}
             tick={{ fill: "var(--faded)", fontSize: 12 }}
@@ -108,7 +110,8 @@ export function VolumeChart({ overview }: { overview: Overview }) {
           <Bar dataKey="warnings" stackId="level" fill="var(--amber)" stroke="var(--paper)" strokeWidth={0.5} isAnimationActive={false} />
           <Bar dataKey="errors" stackId="level" fill="var(--red)" stroke="var(--paper)" strokeWidth={0.5} isAnimationActive={false} />
         </BarChart>
-      </ResponsiveContainer>
+        )}
+      </Sized>
       <figcaption className="key">
         <span>
           <i data-level="info" /> Other lines

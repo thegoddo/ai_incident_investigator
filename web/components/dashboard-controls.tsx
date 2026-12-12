@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RANGES, type Range } from "@/lib/api";
 
 const RANGE_LABEL: Record<Range, string> = {
@@ -26,28 +29,34 @@ export function DashboardControls({
   const router = useRouter();
   return (
     <div className="controls">
-      <label>
-        Logs from
-        <select
+      <div className="grid gap-1">
+        <Label htmlFor="logs-from">Logs from</Label>
+        <NativeSelect
+          id="logs-from"
           value={upload ?? ""}
           onChange={(e) => router.push(e.target.value ? `/?upload=${e.target.value}` : `/?range=${range}`)}
         >
-          <option value="">Live traffic</option>
+          <NativeSelectOption value="">Live traffic</NativeSelectOption>
           {uploads.map(({ id, name, when }) => (
-            <option key={id} value={id}>
+            <NativeSelectOption key={id} value={id}>
               {name}, {when}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
-      </label>
+        </NativeSelect>
+      </div>
       {!upload && (
-        <div className="segmented" role="group" aria-label="Time range">
+        <nav className="flex flex-wrap gap-2" aria-label="Time range">
           {RANGES.map((key) => (
-            <Link key={key} href={`/?range=${key}`} aria-current={key === range ? "true" : undefined}>
+            <Link
+              key={key}
+              href={`/?range=${key}`}
+              aria-current={key === range ? "true" : undefined}
+              className={buttonVariants({ size: "sm", variant: key === range ? "default" : "outline" })}
+            >
               Last {RANGE_LABEL[key]}
             </Link>
           ))}
-        </div>
+        </nav>
       )}
     </div>
   );

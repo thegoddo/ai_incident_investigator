@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DashboardControls } from "@/components/dashboard-controls";
 import { LogStream } from "@/components/log-stream";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { VolumeChart } from "@/components/volume-chart";
 import { getIncidents, getOverview, type Overview, RANGES, type Range, type Totals } from "@/lib/api";
 import { clock, date, preciseClock, readable, shortDate } from "@/lib/format";
@@ -114,26 +115,26 @@ function Levels({ overview }: { overview: Overview }) {
           <span key={row.level} data-level={row.kind} style={{ flexGrow: row.count }} />
         ))}
       </div>
-      <table className="grid-table compact">
-        <thead>
-          <tr>
-            <th scope="col">Level</th>
-            <th scope="col">Lines</th>
-            <th scope="col">Share</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Level</TableHead>
+            <TableHead scope="col">Lines</TableHead>
+            <TableHead scope="col">Share</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((row) => (
-            <tr key={row.level}>
-              <td>
+            <TableRow key={row.level}>
+              <TableCell>
                 <i className="swatch" data-level={row.kind} /> {row.level}
-              </td>
-              <td className="num">{whole(row.count)}</td>
-              <td className="num">{percent(row.count / total)}</td>
-            </tr>
+              </TableCell>
+              <TableCell className="num text-right tabular-nums">{whole(row.count)}</TableCell>
+              <TableCell className="num text-right tabular-nums">{percent(row.count / total)}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </section>
   );
 }
@@ -146,44 +147,42 @@ function Patterns({ overview }: { overview: Overview }) {
       {patterns.length === 0 ? (
         <p className="empty-row">No errors in this range.</p>
       ) : (
-        <div className="table-scroll">
-          <table className="grid-table">
-            <thead>
-              <tr>
-                <th scope="col">Message</th>
-                <th scope="col">Service</th>
-                <th scope="col" className="num">
+        <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Message</TableHead>
+                <TableHead scope="col">Service</TableHead>
+                <TableHead scope="col" className="num text-right tabular-nums">
                   Lines
-                </th>
-                <th scope="col">Share of errors</th>
-                <th scope="col">Last seen (UTC)</th>
-              </tr>
-            </thead>
-            <tbody>
+                </TableHead>
+                <TableHead scope="col">Share of errors</TableHead>
+                <TableHead scope="col">Last seen (UTC)</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {patterns.map((pattern) => {
                 const share = pattern.count / Math.max(1, totals.errors);
                 return (
-                  <tr key={`${pattern.service} ${pattern.template}`}>
-                    <td className="mono message" title={pattern.example}>
+                  <TableRow key={`${pattern.service} ${pattern.template}`}>
+                    <TableCell className="mono message whitespace-normal" title={pattern.example}>
                       {readable(pattern.template)}
-                    </td>
-                    <td>{pattern.service}</td>
-                    <td className="num">{whole(pattern.count)}</td>
-                    <td>
+                    </TableCell>
+                    <TableCell>{pattern.service}</TableCell>
+                    <TableCell className="num text-right tabular-nums">{whole(pattern.count)}</TableCell>
+                    <TableCell>
                       <span className="meter">
                         <span data-level="error" style={{ width: `${share * 100}%` }} />
                       </span>{" "}
                       {percent(share)}
-                    </td>
-                    <td className="mono">
+                    </TableCell>
+                    <TableCell className="mono">
                       {shortDate(pattern.last_seen)} {preciseClock(pattern.last_seen)}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+        </Table>
       )}
     </section>
   );
@@ -194,33 +193,33 @@ function Services({ overview }: { overview: Overview }) {
   return (
     <section className="panel span-4" aria-labelledby="services">
       <h2 id="services">Volume by service</h2>
-      <table className="grid-table compact">
-        <thead>
-          <tr>
-            <th scope="col">Service</th>
-            <th scope="col">Lines</th>
-            <th scope="col" className="num">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Service</TableHead>
+            <TableHead scope="col">Lines</TableHead>
+            <TableHead scope="col" className="num text-right tabular-nums">
               Errors
-            </th>
-          </tr>
-        </thead>
-        <tbody>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {services.map((s) => (
-            <tr key={s.service}>
-              <td>{s.service}</td>
-              <td>
+            <TableRow key={s.service}>
+              <TableCell>{s.service}</TableCell>
+              <TableCell>
                 <span className="meter">
                   <span data-level="info" style={{ width: `${(s.count / Math.max(1, totals.logs)) * 100}%` }} />
                 </span>{" "}
-                <span className="num">{whole(s.count)}</span>
-              </td>
-              <td className="num" data-alert={s.errors / s.count >= 0.05 || undefined}>
+                <span className="num text-right tabular-nums">{whole(s.count)}</span>
+              </TableCell>
+              <TableCell className="num text-right tabular-nums data-alert:font-bold data-alert:text-[var(--red)]" data-alert={s.errors / s.count >= 0.05 || undefined}>
                 {percent(s.errors / s.count)}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </section>
   );
 }

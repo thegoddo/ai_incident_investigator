@@ -1,12 +1,12 @@
 "use client";
 
+import { Sized } from "@/components/sized";
 import {
   Area,
   AreaChart,
   CartesianGrid,
   ReferenceArea,
   ReferenceLine,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -77,8 +77,11 @@ export function ErrorRateCharts({ signals, services, source, startedAt, endedAt 
                 {normal === null ? ", normal level unknown" : `, normally ${percent(normal)}`}
               </small>
             </h3>
-            <ResponsiveContainer width="100%" height={lowest ? 138 : 110}>
+            <Sized height={lowest ? 138 : 110}>
+              {(width) => (
               <AreaChart
+                width={width}
+                height={lowest ? 138 : 110}
                 data={data}
                 syncId="rates"
                 syncMethod="value"
@@ -149,7 +152,8 @@ export function ErrorRateCharts({ signals, services, source, startedAt, endedAt 
                   isAnimationActive={false}
                 />
               </AreaChart>
-            </ResponsiveContainer>
+              )}
+            </Sized>
           </div>
         );
       })}
