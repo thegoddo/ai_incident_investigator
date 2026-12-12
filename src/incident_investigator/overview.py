@@ -21,7 +21,7 @@ Range = Literal["1h", "6h", "24h", "7d"]
 
 # About this many bars on the volume chart, whatever the range, each a round length of time.
 BARS = 90
-BUCKETS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400)
+BUCKETS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 86400)
 RECENT = 100
 PATTERNS = 8
 

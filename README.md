@@ -30,7 +30,7 @@ cp .env.example .env          # optional: add a Claude or Gemini API key to use 
 docker compose up -d --build
 ```
 
-Open http://127.0.0.1:3000 and choose a log file, paste some lines, or try the sample. It reads JSON, CSV, logfmt, nginx, syslog, Docker, Spring Boot and plain text. Every entry needs a timestamp. If an API key is set, parts of your logs are sent to that provider.
+Open http://127.0.0.1:3000 for the dashboard. To investigate a file, choose **Upload logs** and pick a log file, paste some lines, or try the sample. It reads JSON, CSV, logfmt, nginx, syslog, Docker, Spring Boot and plain text. Every entry needs a timestamp. If an API key is set, parts of your logs are sent to that provider.
 
 To see live detection instead, send simulated traffic:
 
@@ -76,7 +76,7 @@ This is the statistical report, which is what you get without an API key.
 
 **Uploaded files.** A file goes through the same detector in one pass. If it is too short to show what is normal, every service that logged errors is suspected. Its logs never mix with live ones.
 
-**Web app.** Each incident opens on the verdict, and the fix when an AI model wrote the report; without an API key it says one is needed. A sidebar leads to the timeline (each service's error rate against its own average before the incident, and what changed in order), the data flow (one failing request as a waterfall across services, and the order the trouble spread in) and the cited log lines.
+**Web app.** The home page is a dashboard of live traffic over the last hour to seven days, or of one uploaded file: totals against the period before, log volume with incidents marked, the mix of levels, the most frequent errors, volume per service, and the latest lines with filters. It has a dark and a light theme. Each incident opens on the verdict, and the fix when an AI model wrote the report; without an API key it says one is needed. A sidebar leads to the timeline (each service's error rate against its own average before the incident, and what changed in order), the data flow (one failing request as a waterfall across services, and the order the trouble spread in) and the cited log lines.
 
 **Delivery.** Kafka delivers at least once, so every step can safely run twice. A batch that keeps failing is retried for about a minute and then moved to a dead-letter topic.
 

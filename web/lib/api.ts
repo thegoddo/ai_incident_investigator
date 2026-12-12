@@ -74,3 +74,39 @@ export const getIncidents = cache(() => get<Incident[]>("/v1/incidents"));
 export const getIncident = cache((id: string) => get<IncidentDetail>(path(id)));
 export const getSignals = cache((id: string) => get<Signals>(path(id, "/signals")));
 export const getEvidence = cache((id: string) => get<CitedLog[]>(path(id, "/evidence")));
+
+export const RANGES = ["1h", "6h", "24h", "7d"] as const;
+export type Range = (typeof RANGES)[number];
+
+export type Totals = { logs: number; errors: number; warnings: number };
+
+export type Overview = {
+  source: "live" | "upload";
+  upload_name: string | null;
+  start: string;
+  end: string;
+  bucket_seconds: number;
+  totals: Totals;
+  previous: Totals | null;
+  last_log_at: string | null;
+  services_reporting: number;
+  open_incidents: number;
+  volume: { at: string; count: number; errors: number; warnings: number }[];
+  levels: Record<string, number>;
+  services: { service: string; count: number; errors: number; p95_latency_ms: number | null }[];
+  patterns: { template: string; service: string; count: number; last_seen: string; example: string }[];
+  recent: LogLine[];
+  incidents: {
+    id: string;
+    started_at: string;
+    last_seen_at: string;
+    service: string;
+    services: string[];
+    status: "investigating" | "investigated";
+  }[];
+};
+
+export const getOverview = (range: Range, upload?: string) =>
+  get<Overview>(
+    upload ? `/v1/overview?upload=${encodeURIComponent(upload)}` : `/v1/overview?range=${range}`,
+  );
