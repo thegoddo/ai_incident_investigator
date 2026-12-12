@@ -1,5 +1,6 @@
-import { getIncident, getMentions, getOverview, type IncidentDetail } from "@/lib/api";
-import { clock, date, list, preciseClock, readable } from "@/lib/format";
+import { AskAgain } from "@/components/ask-again";
+import { getIncident, getMentions, getModel, getOverview, type IncidentDetail } from "@/lib/api";
+import { clock, date, list, PROVIDER_NAME, preciseClock, readable } from "@/lib/format";
 
 const LEVEL_ORDER = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"];
 const KIND: Record<string, string> = { WARNING: "warning", INFO: "info", DEBUG: "debug" };
@@ -79,7 +80,8 @@ const SURE = {
 
 export default async function Overview({ params }: PageProps<"/incidents/[id]">) {
   const { id } = await params;
-  const incident = await getIncident(id);
+  const [incident, choice] = await Promise.all([getIncident(id), getModel()]);
+  const model = choice.provider ? PROVIDER_NAME[choice.provider] : null;
   const { report } = incident;
   const source = report?.root_cause_service;
   const others = incident.services.filter((service) => service !== source);
@@ -121,12 +123,11 @@ export default async function Overview({ params }: PageProps<"/incidents/[id]">)
         <section className="fix" data-missing>
           <h2>No fix suggested yet</h2>
           <p>
-            This verdict was worked out from log statistics alone. To get a suggested fix, add a
-            Claude or Gemini API key to <code>.env</code> in the project folder and restart the API
-            and the worker. Investigations after that include a fix; for this one, upload the logs
-            again.
+            {model
+              ? `This verdict comes from log statistics alone, so there is no fix yet. Ask ${model} to investigate it again; this page updates when the answer is in.`
+              : "This verdict comes from log statistics alone. A suggested fix needs a Claude or Gemini API key, which you can add here."}
           </p>
-          <pre>ANTHROPIC_API_KEY=…{"\n"}# or{"\n"}GEMINI_API_KEY=…</pre>
+          <AskAgain id={incident.id} model={model} />
         </section>
       )}
     </main>

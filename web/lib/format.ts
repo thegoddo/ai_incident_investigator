@@ -44,3 +44,6 @@ export function incidentName(incident: {
   if (incident.report) return incident.report.root_cause_service;
   return incident.services.length > 0 ? list(incident.services) : "No problems found";
 }
+
+/** What people call each model provider. */
+export const PROVIDER_NAME = { anthropic: "Claude", gemini: "Gemini" } as const;

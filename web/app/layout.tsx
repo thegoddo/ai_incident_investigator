@@ -3,6 +3,7 @@ import { B612, Big_Shoulders, Overpass_Mono } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { KeepFresh } from "@/components/keep-fresh";
+import { ModelKey } from "@/components/model-key";
 import { SiteNav } from "@/components/site-nav";
 import { THEME_SCRIPT, ThemeSwitch } from "@/components/theme-switch";
 import "./globals.css";
@@ -34,6 +35,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </Link>
           <SiteNav />
           <div className="masthead-end">
+            <ModelKey />
             <Link href="/investigations#upload" className="button">
               Upload logs
             </Link>

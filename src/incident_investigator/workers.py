@@ -14,6 +14,7 @@ from incident_investigator.bus import ANOMALIES, INCIDENTS, LOGS, Bus
 from incident_investigator.config import Settings
 from incident_investigator.db import Sessions, connect
 from incident_investigator.investigator import build_model, run_investigation
+from incident_investigator.keys import saved_key
 from incident_investigator.schemas import Anomaly, IncidentChanged, LogEvent
 from incident_investigator.store import record_anomaly, save_logs
 from incident_investigator.windows import WindowStore
@@ -59,10 +60,10 @@ async def correlator(r: Resources) -> None:
 
 
 async def investigator(r: Resources) -> None:
-    model = build_model(r.settings)
-
     async def handle(changes: list[IncidentChanged]) -> None:
         for change in changes:
+            # Read the key each time, so one added in the web app is used straight away.
+            model = build_model(r.settings, await saved_key(r.sessions))
             await run_investigation(r.sessions, r.settings, change.incident_id, model)
 
     await r.bus.consume(INCIDENTS, "investigator", IncidentChanged, handle, max_records=1)

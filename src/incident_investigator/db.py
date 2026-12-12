@@ -83,3 +83,12 @@ class AnomalyRow(Base):
 def connect(settings: Settings) -> tuple[AsyncEngine, Sessions]:
     engine = create_async_engine(settings.database_url)
     return engine, async_sessionmaker(engine, expire_on_commit=False)
+
+
+class Setting(Base):
+    """A value changed from the web app, such as the API key added there."""
+
+    __tablename__ = "settings"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    value: Mapped[dict[str, Any]]

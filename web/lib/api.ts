@@ -114,3 +114,13 @@ export const getOverview = (range: Range, upload?: string) =>
   get<Overview>(
     upload ? `/v1/overview?upload=${encodeURIComponent(upload)}` : `/v1/overview?range=${range}`,
   );
+
+export type ModelChoice = {
+  provider: "anthropic" | "gemini" | null;
+  model: string | null;
+  /** "app" when the key was added in this web app, "env" when it comes from .env. */
+  source: "app" | "env" | null;
+  key_ends: string | null;
+};
+
+export const getModel = cache(() => get<ModelChoice>("/v1/model"));

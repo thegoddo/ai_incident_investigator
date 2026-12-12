@@ -22,6 +22,7 @@ from sqlalchemy import update
 from incident_investigator.config import Settings
 from incident_investigator.db import Incident, Log, Sessions
 from incident_investigator.evidence import Evidence
+from incident_investigator.keys import SavedKey, pick
 from incident_investigator.schemas import Citation, Findings, Report
 
 logger = logging.getLogger(__name__)
@@ -239,19 +240,22 @@ async def investigate(evidence: Evidence, model: Any | None) -> Report:
     return await statistical_report(evidence)
 
 
-def build_model(settings: Settings) -> BaseChatModel | None:
-    if settings.anthropic_api_key:
+def build_model(settings: Settings, saved: SavedKey | None = None) -> BaseChatModel | None:
+    """A key added in the web app wins over one from the environment. None without any key."""
+    choice = pick(settings, saved)
+    if choice is None:
+        return None
+    provider, api_key, _ = choice
+    if provider == "anthropic":
         return ChatAnthropic(
             model=settings.anthropic_model,
-            api_key=settings.anthropic_api_key,
+            api_key=api_key,
             max_tokens=16000,
             thinking={"type": "adaptive"},
             effort="high",
             model_kwargs={"cache_control": {"type": "ephemeral"}},
         )
-    if settings.gemini_api_key:
-        return ChatGoogleGenerativeAI(model=settings.gemini_model, api_key=settings.gemini_api_key)
-    return None
+    return ChatGoogleGenerativeAI(model=settings.gemini_model, api_key=api_key)
 
 
 async def run_investigation(

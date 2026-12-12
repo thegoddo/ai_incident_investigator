@@ -26,11 +26,11 @@ Double-edged boxes are Kafka topics. Each worker is its own consumer group.
 You need Docker and Python 3.12.
 
 ```bash
-cp .env.example .env          # optional: add a Claude or Gemini API key to use the agent
+cp .env.example .env          # optional: a Claude or Gemini API key for the agent (or add one in the app)
 docker compose up -d --build
 ```
 
-Open http://127.0.0.1:3000 for the dashboard. To investigate a file, choose **Upload logs** and pick a log file, paste some lines, or try the sample. It reads JSON, CSV, logfmt, nginx, syslog, Docker, Spring Boot and plain text. Every entry needs a timestamp. If an API key is set, parts of your logs are sent to that provider.
+Open http://127.0.0.1:3000 for the dashboard. To investigate a file, choose **Upload logs** and pick a log file, paste some lines, or try the sample. It reads JSON, CSV, logfmt, nginx, syslog, Docker, Spring Boot and plain text. Every entry needs a timestamp. To get suggested fixes, choose **Add API key** at the top and paste a Claude or Gemini key: the app checks it, keeps it in its database and shows only its last four characters. A key added there takes the place of one in `.env`, and **Ask Claude for a fix** on an incident investigates it again. If an API key is set, parts of your logs are sent to that provider.
 
 To see live detection instead, send simulated traffic:
 
@@ -76,7 +76,7 @@ This is the statistical report, which is what you get without an API key.
 
 **Uploaded files.** A file goes through the same detector in one pass. If it is too short to show what is normal, every service that logged errors is suspected. Its logs never mix with live ones.
 
-**Web app.** The home page is a dashboard of live traffic over the last hour to seven days, or of one uploaded file: totals against the period before, log volume with incidents marked, the mix of levels, the most frequent errors, volume per service, and the latest lines with filters. It has a dark and a light theme. Each incident opens on the verdict, and the fix when an AI model wrote the report; without an API key it says one is needed. A sidebar leads to the timeline (each service's error rate against its own average before the incident, and what changed in order), the data flow (one failing request as a waterfall across services, and the order the trouble spread in) and the cited log lines.
+**Web app.** The home page is a dashboard of live traffic over the last hour to seven days, or of one uploaded file: totals against the period before, log volume with incidents marked, the mix of levels, the most frequent errors, volume per service, and the latest lines with filters. It has a dark and a light theme. Each incident opens on the verdict, and the fix when an AI model wrote the report; without an API key it offers to add one and ask again. A file in which nothing failed says no investigation is needed, and lists any lines that mention a failure without being logged as errors. A sidebar leads to the timeline (each service's error rate against its own average before the incident, and what changed in order), the data flow (one failing request as a waterfall across services, and the order the trouble spread in) and the cited log lines.
 
 **Delivery.** Kafka delivers at least once, so every step can safely run twice. A batch that keeps failing is retried for about a minute and then moved to a dead-letter topic.
 

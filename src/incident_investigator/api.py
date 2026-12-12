@@ -8,13 +8,23 @@ from uuid import UUID
 from fastapi import FastAPI, HTTPException, Query, Request
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import selectinload
 
 from incident_investigator.bus import INCIDENTS, LOGS, Bus
 from incident_investigator.config import Settings
 from incident_investigator.db import Incident, connect
 from incident_investigator.evidence import Evidence
+from incident_investigator.keys import (
+    ModelChoice,
+    Provider,
+    SavedKey,
+    check_key,
+    describe,
+    forget_key,
+    save_key,
+    saved_key,
+)
 from incident_investigator.overview import RANGES, Overview, Range, overview
 from incident_investigator.parsing import parse_logs
 from incident_investigator.schemas import (
@@ -78,6 +88,11 @@ class IncidentSummary(BaseModel):
         if not self.services:
             return "clear"  # An uploaded file in which nothing looked wrong.
         return "investigated" if self.investigated_revision >= self.revision else "investigating"
+
+
+class NewKey(BaseModel):
+    provider: Provider
+    api_key: Annotated[str, Field(min_length=8, max_length=512)]
 
 
 class Mentions(BaseModel):
@@ -187,6 +202,43 @@ def create_app(settings: Settings) -> FastAPI:
         """Lines that talk about a failure without being logged as errors."""
         count, logs = await (await load_evidence(incident_id)).mentions()
         return Mentions(count=count, logs=logs)
+
+    @app.get("/v1/model")
+    async def read_model() -> ModelChoice:
+        return describe(settings, await saved_key(sessions))
+
+    @app.put("/v1/model")
+    async def set_model_key(key: NewKey) -> ModelChoice:
+        """Keep a key after the provider accepts it. It is never sent back, only its end."""
+        api_key = key.api_key.strip()
+        if problem := await check_key(key.provider, api_key):
+            raise HTTPException(400, problem)
+        saved = SavedKey(provider=key.provider, api_key=api_key)
+        await save_key(sessions, saved)
+        return describe(settings, saved)
+
+    @app.delete("/v1/model")
+    async def remove_model_key() -> ModelChoice:
+        await forget_key(sessions)
+        return describe(settings, None)
+
+    @app.post("/v1/incidents/{incident_id}/investigate", status_code=202)
+    async def investigate_again(incident_id: UUID) -> None:
+        """Ask again, for example after a key was added. The old report is dropped."""
+        async with sessions.begin() as session:
+            incident = await session.get(Incident, incident_id)
+            if incident is None:
+                raise HTTPException(404, "Incident not found")
+            if not incident.services:
+                raise HTTPException(
+                    409, "Nothing went wrong in this file, so there is nothing to ask"
+                )
+            await session.execute(
+                update(Incident)
+                .where(Incident.id == incident_id)
+                .values(report=None, investigated_revision=incident.revision - 1)
+            )
+        await bus.publish(INCIDENTS, IncidentChanged(incident_id=incident_id))
 
     @app.get("/health")
     async def health() -> dict[str, str]:
