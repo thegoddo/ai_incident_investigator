@@ -15,6 +15,7 @@ from incident_investigator.bus import INCIDENTS, LOGS, Bus
 from incident_investigator.config import Settings
 from incident_investigator.db import Incident, connect
 from incident_investigator.evidence import Evidence
+from incident_investigator.overview import RANGES, Overview, Range, overview
 from incident_investigator.parsing import parse_logs
 from incident_investigator.schemas import (
     Anomaly,
@@ -164,6 +165,17 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/v1/incidents/{incident_id}/evidence")
     async def read_evidence(incident_id: UUID) -> list[CitedLog]:
         return await (await load_evidence(incident_id)).citations()
+
+    @app.get("/v1/overview")
+    async def read_overview(range: Range = "24h", upload: UUID | None = None) -> Overview:
+        """Live traffic over a recent range, or all of one uploaded file when upload is given."""
+        if upload is None:
+            return await overview(sessions, RANGES[range])
+        async with sessions() as session:
+            incident = await session.get(Incident, upload)
+        if incident is None or not incident.upload_name:
+            raise HTTPException(404, "Upload not found")
+        return await overview(sessions, upload=incident)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
