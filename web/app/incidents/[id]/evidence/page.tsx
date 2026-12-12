@@ -1,8 +1,10 @@
+import { redirect } from "next/navigation";
 import { Evidence } from "@/components/evidence";
-import { getEvidence } from "@/lib/api";
+import { getEvidence, getIncident } from "@/lib/api";
 
 export default async function EvidencePage({ params }: PageProps<"/incidents/[id]/evidence">) {
   const { id } = await params;
+  if ((await getIncident(id)).status === "clear") redirect(`/incidents/${id}`);
   const evidence = await getEvidence(id);
   return (
     <main>

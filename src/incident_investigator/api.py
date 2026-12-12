@@ -74,8 +74,15 @@ class IncidentSummary(BaseModel):
 
     @computed_field
     @property
-    def status(self) -> Literal["investigating", "investigated"]:
+    def status(self) -> Literal["investigating", "investigated", "clear"]:
+        if not self.services:
+            return "clear"  # An uploaded file in which nothing looked wrong.
         return "investigated" if self.investigated_revision >= self.revision else "investigating"
+
+
+class Mentions(BaseModel):
+    count: int
+    logs: list[LogEvent]
 
 
 class AnomalyView(BaseModel):
@@ -129,11 +136,9 @@ def create_app(settings: Settings) -> FastAPI:
         if not logs:
             raise HTTPException(422, "No log lines found. Each one needs a timestamp.")
         incident = await create_incident(sessions, name or "pasted logs", logs, anomalies)
-        if incident:
+        if anomalies:
             await bus.publish(INCIDENTS, IncidentChanged(incident_id=incident.id))
-        return Upload(
-            logs=len(logs), skipped=skipped, incident_id=incident.id if incident else None
-        )
+        return Upload(logs=len(logs), skipped=skipped, incident_id=incident.id)
 
     @app.get("/v1/incidents", response_model=list[IncidentSummary])
     async def list_incidents(limit: Annotated[int, Query(ge=1, le=100)] = 20) -> Any:
@@ -176,6 +181,12 @@ def create_app(settings: Settings) -> FastAPI:
         if incident is None or not incident.upload_name:
             raise HTTPException(404, "Upload not found")
         return await overview(sessions, upload=incident)
+
+    @app.get("/v1/incidents/{incident_id}/mentions")
+    async def read_mentions(incident_id: UUID) -> Mentions:
+        """Lines that talk about a failure without being logged as errors."""
+        count, logs = await (await load_evidence(incident_id)).mentions()
+        return Mentions(count=count, logs=logs)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

@@ -203,7 +203,7 @@ async def overview(
         ]
 
         if upload:
-            incidents = [upload]
+            incidents = [upload] if upload.services else []
             previous = None
             last_log_at = end
         else:

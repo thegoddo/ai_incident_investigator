@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Incident } from "@/lib/api";
-import { clock, date, list } from "@/lib/format";
+import { clock, date, incidentName } from "@/lib/format";
 
 export function IncidentList({ title, incidents }: { title: string; incidents: Incident[] }) {
   if (incidents.length === 0) return null;
@@ -11,7 +11,7 @@ export function IncidentList({ title, incidents }: { title: string; incidents: I
         {incidents.map((incident) => (
           <li key={incident.id}>
             <Link href={`/incidents/${incident.id}`}>
-              {incident.report?.root_cause_service ?? list(incident.services)}
+              {incidentName(incident)}
             </Link>
             <span>
               {date(incident.started_at)}, {clock(incident.started_at)}

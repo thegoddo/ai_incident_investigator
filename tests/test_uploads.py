@@ -41,9 +41,11 @@ async def test_a_short_file_without_traces_is_still_explained(sessions):
 
 
 @pytest.mark.integration
-async def test_a_healthy_file_is_not_an_incident(sessions):
+async def test_a_healthy_file_is_kept_with_nothing_to_investigate(sessions):
     healthy = [x for x in simulate(START, seconds=30, seed=1) if not x.is_error]
-    assert await create_incident(sessions, "fine.log", healthy) is None
+    incident = await create_incident(sessions, "fine.log", healthy)
+    assert incident.services == []
+    assert incident.investigated_revision == incident.revision
 
 
 @pytest.mark.integration

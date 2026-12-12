@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { RequestFlow } from "@/components/request-flow";
 import { getEvidence, getIncident } from "@/lib/api";
 import { preciseClock } from "@/lib/format";
@@ -5,6 +6,7 @@ import { duration, failed, hops, onsets, traced } from "@/lib/incident";
 
 export default async function DataFlow({ params }: PageProps<"/incidents/[id]/flow">) {
   const { id } = await params;
+  if ((await getIncident(id)).status === "clear") redirect(`/incidents/${id}`);
   const [incident, evidence] = await Promise.all([getIncident(id), getEvidence(id)]);
   const source = incident.report?.root_cause_service;
   const requests = traced(evidence);

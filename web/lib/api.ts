@@ -18,7 +18,8 @@ export type Incident = {
   last_seen_at: string;
   services: string[];
   upload_name: string | null;
-  status: "investigating" | "investigated";
+  /** "clear" is an uploaded file in which nothing looked wrong. */
+  status: "investigating" | "investigated" | "clear";
   report: Report | null;
 };
 
@@ -74,6 +75,9 @@ export const getIncidents = cache(() => get<Incident[]>("/v1/incidents"));
 export const getIncident = cache((id: string) => get<IncidentDetail>(path(id)));
 export const getSignals = cache((id: string) => get<Signals>(path(id, "/signals")));
 export const getEvidence = cache((id: string) => get<CitedLog[]>(path(id, "/evidence")));
+export const getMentions = cache((id: string) =>
+  get<{ count: number; logs: LogLine[] }>(path(id, "/mentions")),
+);
 
 export const RANGES = ["1h", "6h", "24h", "7d"] as const;
 export type Range = (typeof RANGES)[number];

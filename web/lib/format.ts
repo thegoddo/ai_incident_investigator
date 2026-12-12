@@ -35,3 +35,12 @@ export function tickLabel(ticks: number[]) {
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : MINUTE;
   return step >= 1440 * MINUTE ? shortDate : step < MINUTE ? preciseClock : clock;
 }
+
+/** What to call an investigation in a list: where it started, or that nothing was wrong. */
+export function incidentName(incident: {
+  services: string[];
+  report: { root_cause_service: string } | null;
+}) {
+  if (incident.report) return incident.report.root_cause_service;
+  return incident.services.length > 0 ? list(incident.services) : "No problems found";
+}

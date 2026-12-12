@@ -91,20 +91,25 @@ def find_anomalies(logs: list[LogEvent]) -> list[Anomaly]:
 
 async def create_incident(
     sessions: Sessions, name: str, logs: list[LogEvent], anomalies: list[Anomaly] | None = None
-) -> Incident | None:
-    """None if nothing in the file looks wrong."""
+) -> Incident:
+    """Every file is kept as an investigation. One where nothing looks wrong has no affected
+    services, covers the whole file, and counts as already investigated: there is nothing to ask."""
     anomalies = find_anomalies(logs) if anomalies is None else anomalies
-    if not anomalies:
-        return None
+    if anomalies:
+        start = min(a.window_start for a in anomalies)
+        end = max(a.window_end for a in anomalies)
+    else:
+        start = min(log.timestamp for log in logs)
+        end = max(log.timestamp for log in logs)
     incident = Incident(
         id=uuid4(),
         upload_name=name,
-        started_at=min(a.window_start for a in anomalies),
-        last_seen_at=max(a.window_end for a in anomalies),
+        started_at=start,
+        last_seen_at=end,
         services=sorted({a.service for a in anomalies}),
         revision=1,
         revised_at=datetime.now(UTC),
-        investigated_revision=0,
+        investigated_revision=0 if anomalies else 1,
     )
     await save_logs(sessions, logs, upload_id=incident.id)
     async with sessions.begin() as session:

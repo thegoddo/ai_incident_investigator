@@ -1,5 +1,69 @@
-import { getIncident } from "@/lib/api";
-import { list, readable } from "@/lib/format";
+import { getIncident, getMentions, getOverview, type IncidentDetail } from "@/lib/api";
+import { clock, date, list, preciseClock, readable } from "@/lib/format";
+
+const LEVEL_ORDER = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"];
+const KIND: Record<string, string> = { WARNING: "warning", INFO: "info", DEBUG: "debug" };
+const whole = (n: number) => n.toLocaleString("en-GB");
+
+/** An uploaded file in which nothing failed: say so plainly, and show what was checked. */
+async function NoProblems({ incident }: { incident: IncidentDetail }) {
+  const [overview, mentions] = await Promise.all([
+    getOverview("24h", incident.id),
+    getMentions(incident.id),
+  ]);
+  const { totals, levels, services } = overview;
+  const mix = LEVEL_ORDER.filter((level) => levels[level])
+    .map((level) => `${whole(levels[level])} ${level}`)
+    .join(", ");
+
+  return (
+    <main className="verdict">
+      <h1>No investigation needed as there is no error.</h1>
+      <p className="why">
+        Nothing in {incident.upload_name} was logged as ERROR or CRITICAL, and no service behaved
+        unusually.
+      </p>
+      <p className="aside">
+        {whole(totals.logs)} log {totals.logs === 1 ? "line" : "lines"} from{" "}
+        {services.length === 1 ? services[0].service : `${services.length} services`} were checked,
+        covering {date(overview.start)}, {clock(overview.start)} to {clock(overview.end)} UTC. By
+        level: {mix}.
+      </p>
+
+      {mentions.count > 0 && (
+        <section className="fix" data-missing>
+          <h2>Worth a look</h2>
+          <p>
+            {mentions.count === 1
+              ? "One line mentions a problem"
+              : `${whole(mentions.count)} lines mention a problem`}{" "}
+            but {mentions.count === 1 ? "was" : "were"} logged below ERROR, so {mentions.count === 1 ? "it was" : "they were"}{" "}
+            not counted as {mentions.count === 1 ? "a failure" : "failures"}. If the program recovered on its own, there is nothing to do.
+          </p>
+          <ol className="mentions">
+            {mentions.logs.map((log) => (
+              <li key={log.id}>
+                <time className="mono" dateTime={log.timestamp}>
+                  {preciseClock(log.timestamp)}
+                </time>
+                <span className="badge" data-level={KIND[log.level] ?? "debug"}>
+                  {log.level}
+                </span>
+                <span className="mono">{log.message}</span>
+              </li>
+            ))}
+          </ol>
+          {mentions.count > mentions.logs.length && (
+            <p className="aside">
+              Showing the first {mentions.logs.length}. Filter the latest lines on the dashboard to
+              see more.
+            </p>
+          )}
+        </section>
+      )}
+    </main>
+  );
+}
 
 const LEAD = {
   high: "It started in",
@@ -19,6 +83,8 @@ export default async function Overview({ params }: PageProps<"/incidents/[id]">)
   const { report } = incident;
   const source = report?.root_cause_service;
   const others = incident.services.filter((service) => service !== source);
+
+  if (incident.status === "clear") return <NoProblems incident={incident} />;
 
   if (!report) {
     return (

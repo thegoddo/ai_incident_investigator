@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { ErrorRateCharts } from "@/components/error-rate-charts";
 import { getEvidence, getIncident, getSignals } from "@/lib/api";
 import { clock, preciseClock } from "@/lib/format";
@@ -7,6 +8,7 @@ type Moment = { at: string; service?: string; text: string; source?: boolean };
 
 export default async function Timeline({ params }: PageProps<"/incidents/[id]/timeline">) {
   const { id } = await params;
+  if ((await getIncident(id)).status === "clear") redirect(`/incidents/${id}`);
   const [incident, signals, evidence] = await Promise.all([
     getIncident(id),
     getSignals(id),

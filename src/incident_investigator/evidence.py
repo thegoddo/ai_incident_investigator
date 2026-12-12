@@ -19,6 +19,9 @@ from incident_investigator.schemas import (
 )
 
 ERRORS = (Level.ERROR, Level.CRITICAL)
+# Whole words that suggest a failure, even in a line logged as DEBUG or INFO. Settings such as
+# maxthreadfailure=1 or loglevel=errors in a configuration dump do not match.
+TROUBLE = r"\m(error|failed|failure|exception|timeout|timed out|refused|denied|rate limit)\M"
 BUCKETS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 86400)  # seconds
 
 
@@ -129,6 +132,17 @@ class Evidence:
         query = query.order_by(Log.timestamp.desc()).limit(8)
         async with self._sessions() as session:
             return list(await session.scalars(query))[::-1]
+
+    async def mentions(self, limit: int = 8) -> tuple[int, list[LogEvent]]:
+        """Lines below ERROR level whose words suggest something failed, earliest first."""
+        words = Log.message.regexp_match(TROUBLE, flags="i")
+        where = and_(self._during, Log.level.not_in(ERRORS), words)
+        async with self._sessions() as session:
+            count = await session.scalar(select(func.count()).where(where))
+            rows = await session.scalars(
+                select(Log).where(where).order_by(Log.timestamp).limit(limit)
+            )
+            return count or 0, [to_event(row) for row in rows]
 
     async def citations(self) -> list[CitedLog]:
         cited = []
