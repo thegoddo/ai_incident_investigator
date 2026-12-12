@@ -23,12 +23,18 @@ Double-edged boxes are Kafka topics. Each worker is its own consumer group.
 
 ## Try it
 
-You need Docker and Python 3.12.
+All you need is Docker (or Podman). One command builds and starts everything, loads a sample
+incident and opens the web app:
 
 ```bash
-cp .env.example .env          # optional: a Claude or Gemini API key for the agent (or add one in the app)
-docker compose up -d --build
+git clone https://github.com/thegoddo/ai_incident_investigator.git
+cd ai_incident_investigator
+./run.sh                      # ./run.sh stop to stop it, ./run.sh reset to also delete its data
 ```
+
+The first run takes a few minutes to build. For AI-suggested fixes, start it with a key:
+`ANTHROPIC_API_KEY=sk-ant-... ./run.sh`, or add one in the app later. On Windows, run it from WSL
+or Git Bash.
 
 Open http://127.0.0.1:3000 for the dashboard. To investigate a file, choose **Upload logs** and pick a log file, paste some lines, or try the sample. It reads JSON, CSV, logfmt, nginx, syslog, Docker, Spring Boot and plain text. Every entry needs a timestamp. To get suggested fixes, choose **Add API key** at the top and paste a Claude or Gemini key: the app checks it, keeps it in its database and shows only its last four characters. A key added there takes the place of one in `.env`, and **Ask Claude for a fix** on an incident investigates it again. If an API key is set, parts of your logs are sent to that provider.
 
