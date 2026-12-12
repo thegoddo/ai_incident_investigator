@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --cabinet: light-dark(#c9dad0, #14261f);
   --paper: light-dark(#fbfdfb, #0b1813);
+  --sheet: light-dark(#fbfdfb, #0b1813);
   --rule: light-dark(#dde7e1, #1d3129);
   --ink: light-dark(#10261f, #dfece5);
   --faded: light-dark(#3a554b, #9bb5a9);
@@ -163,29 +164,6 @@ button {
   cursor: progress;
 }
 
-/* What happened and what to do */
-
-.finding {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem);
-  gap: 2rem clamp(2rem, 6vw, 6rem);
-  align-items: end;
-  padding: clamp(1.5rem, 5vh, 4rem) var(--margin) 3rem;
-}
-
-.finding p {
-  max-width: var(--measure);
-  margin-top: 0.75rem;
-}
-
-.finding h1 + p {
-  margin-top: 1.75rem;
-}
-
-.steps li {
-  margin-top: 0.75rem;
-}
-
 /* Charts */
 
 .measures {
@@ -205,11 +183,6 @@ button {
   color: var(--ink);
   font-weight: 600;
   border-color: currentColor;
-}
-
-.panel {
-  padding: 1rem var(--margin) 0.5rem;
-  background: var(--paper);
 }
 
 .legend {
@@ -247,7 +220,7 @@ button {
   display: block;
   font-size: 1rem;
   font-weight: 400;
-  color: var(--red);
+  color: var(--faded);
 }
 
 .reading {
@@ -256,43 +229,6 @@ button {
   color: var(--paper);
   font-size: 0.9375rem;
   white-space: nowrap;
-}
-
-details {
-  padding: 0.75rem var(--margin) 0;
-  color: var(--faded);
-}
-
-summary {
-  width: fit-content;
-  cursor: pointer;
-}
-
-.scroll {
-  max-height: 20rem;
-  overflow: auto;
-  margin-top: 0.75rem;
-  background: var(--paper);
-}
-
-table {
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-th,
-td {
-  padding: 0.3rem 1.25rem;
-  text-align: end;
-  font-weight: 400;
-}
-
-thead th {
-  position: sticky;
-  top: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: 600;
 }
 
 /* Evidence */
@@ -375,10 +311,6 @@ thead th {
   -webkit-box-decoration-break: clone;
 }
 
-.provenance {
-  padding: 2.5rem var(--margin) 0;
-}
-
 /* Other incidents */
 
 .others {
@@ -430,7 +362,6 @@ thead th {
 }
 
 @media (max-width: 48rem) {
-  .finding,
   .evidence {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -447,4 +378,437 @@ thead th {
   .others li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+}
+
+/* The incident as a case file: an index on the cabinet, the open view on a sheet of paper */
+
+.casefile {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+  align-items: start;
+  min-height: calc(100vh - 4rem);
+}
+
+.drawer {
+  position: sticky;
+  top: 0;
+  padding: clamp(1.5rem, 5vh, 4rem) 0 2rem clamp(1.25rem, 3vw, 3rem);
+}
+
+.case p:first-child {
+  font-size: 1.75rem;
+  font-weight: 650;
+  font-stretch: 75%;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.case p:first-child[data-source] {
+  color: var(--red);
+}
+
+.case .aside {
+  margin-top: 0.5rem;
+  padding-right: 1.5rem;
+  font-size: 1rem;
+}
+
+.views ul {
+  margin-top: 2rem;
+}
+
+.views a {
+  display: block;
+  padding: 0.7rem 1.25rem 0.75rem 1rem;
+  margin-left: -1rem;
+  font-weight: 600;
+  font-stretch: 85%;
+  text-decoration: none;
+}
+
+.views a:hover {
+  background: color-mix(in srgb, var(--sheet) 40%, transparent);
+}
+
+/* The open view is the tab of the sheet beside it. Before the sliding tab is placed, the link
+   paints it. */
+.views ul {
+  position: relative;
+}
+
+.views a {
+  position: relative;
+}
+
+.views a[aria-current="page"] {
+  background: var(--sheet);
+}
+
+.views ul[data-placed] a[aria-current="page"] {
+  background: none;
+}
+
+.views .tab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  background: var(--sheet);
+  pointer-events: none;
+}
+
+.views small {
+  display: block;
+  font-size: 1rem;
+  font-weight: 400;
+  font-stretch: 95%;
+  color: var(--faded);
+}
+
+.earlier {
+  margin-top: 2.5rem;
+  padding-right: 1.5rem;
+  font-size: 1rem;
+}
+
+.earlier h2 {
+  font-size: 1.125rem;
+}
+
+.earlier li {
+  margin-top: 0.4rem;
+}
+
+.earlier span {
+  color: var(--faded);
+  white-space: nowrap;
+}
+
+.sheet {
+  --margin: clamp(1.25rem, 4vw, 3.5rem);
+  /* Panels inside the sheet sit a shade below it. */
+  --paper: light-dark(#eef4f0, #12241c);
+  min-height: 100%;
+  padding-bottom: 5rem;
+  background: var(--sheet);
+}
+
+.view-head {
+  padding: clamp(1.5rem, 5vh, 4rem) var(--margin) 2rem;
+}
+
+.view-head h1 {
+  font-size: clamp(2.25rem, 5vw, 4.5rem);
+  max-width: 18ch;
+}
+
+.view-head p {
+  max-width: var(--measure);
+  margin-top: 1.25rem;
+}
+
+.empty {
+  padding: 0 var(--margin);
+  max-width: calc(var(--measure) + 2 * var(--margin));
+}
+
+/* Timeline */
+
+.track {
+  position: relative;
+  height: 1.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.moments,
+.flow,
+.spread {
+  padding: 3rem var(--margin) 0;
+}
+
+.moments ol {
+  margin-top: 1rem;
+  border-left: 2px solid var(--rule);
+}
+
+.moments li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, var(--measure));
+  gap: 1rem;
+  padding: 0.6rem 0 0.6rem 1.25rem;
+}
+
+.moments time {
+  color: var(--faded);
+  font-variant-numeric: tabular-nums;
+}
+
+.moments strong {
+  display: block;
+  font-weight: 600;
+}
+
+.moments strong[data-source] {
+  color: var(--red);
+}
+
+.moments > .aside {
+  margin-top: 1rem;
+  font-size: 1rem;
+}
+
+/* Data flow */
+
+.flow h2 + .measures,
+.flow h2 + .waterfall {
+  margin-top: 1rem;
+}
+
+.flow .measures {
+  padding: 0 0 0.75rem;
+}
+
+.waterfall {
+  padding: 1rem 4.5rem 0.75rem 1.25rem;
+  background: var(--paper);
+}
+
+.waterfall li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: center;
+  padding: 0.3rem 0;
+}
+
+.waterfall strong {
+  font-weight: 400;
+  color: var(--faded);
+}
+
+.waterfall li[data-failed] strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.waterfall li[data-source] strong {
+  color: var(--red);
+}
+
+.waterfall .track {
+  height: 1.75rem;
+  border: 0;
+}
+
+.bar {
+  position: absolute;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  left: var(--from);
+  width: var(--width);
+  background: color-mix(in srgb, var(--blue) 30%, transparent);
+}
+
+[data-failed] .bar {
+  background: color-mix(in srgb, var(--red) 75%, transparent);
+}
+
+/* The duration sits just after the bar, so short bars stay readable. */
+.bar span {
+  position: absolute;
+  left: calc(100% + 0.5rem);
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 0.875rem;
+  color: var(--faded);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.said {
+  grid-column: 2;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.said mark {
+  background: var(--sheet);
+  color: inherit;
+  padding: 0.05rem 0.3rem;
+  margin-left: -0.3rem;
+}
+
+.flow .scale {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25rem 4.5rem 0 calc(10rem + 1.25rem);
+  font-size: 0.875rem;
+}
+
+.flow > .aside:last-child {
+  max-width: var(--measure);
+  margin-top: 1rem;
+  font-size: 1rem;
+}
+
+.spread ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 0;
+  margin-top: 1rem;
+}
+
+.spread li {
+  display: flex;
+  align-items: center;
+  padding-right: 1rem;
+}
+
+.spread li + li::before {
+  content: "";
+  width: 2.5rem;
+  height: 2px;
+  margin-right: 1rem;
+  background: var(--faded);
+}
+
+.spread strong {
+  font-size: 1.5rem;
+  font-weight: 650;
+  font-stretch: 80%;
+}
+
+.spread li[data-source] strong {
+  color: var(--red);
+}
+
+.spread span {
+  display: block;
+  color: var(--faded);
+  font-size: 1rem;
+}
+
+.spread > .aside {
+  max-width: var(--measure);
+  margin-top: 1rem;
+  font-size: 1rem;
+}
+
+@media (max-width: 48rem) {
+  .casefile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .drawer {
+    position: static;
+    padding: 1rem 0 0 var(--margin);
+  }
+
+  .case .aside br,
+  .views small,
+  .earlier {
+    display: none;
+  }
+
+  /* The index becomes a row of tabs above the sheet. */
+  .views ul {
+    display: flex;
+    overflow-x: auto;
+    margin-top: 1rem;
+  }
+
+  .views a {
+    margin-left: 0;
+    padding: 0.6rem 1rem;
+    white-space: nowrap;
+  }
+
+  .waterfall li {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+
+  .flow .scale {
+    padding-left: calc(7rem + 1.25rem);
+  }
+
+  .moments li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* The verdict and what to do about it */
+
+.verdict {
+  padding: clamp(1.5rem, 5vh, 4rem) var(--margin) 0;
+}
+
+.verdict h1 {
+  max-width: 14ch;
+}
+
+.verdict p {
+  max-width: var(--measure);
+  margin-top: 0.75rem;
+}
+
+.verdict .why {
+  margin-top: 1.75rem;
+  font-size: 1.375rem;
+  line-height: 1.35;
+}
+
+.fix {
+  max-width: calc(var(--measure) + 4rem);
+  margin-top: 3rem;
+  padding: 1.5rem 2rem 1.75rem;
+  background: var(--paper);
+  border-left: 4px solid var(--blue);
+}
+
+.fix ol {
+  margin-top: 0.75rem;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+
+.fix li + li {
+  margin-top: 0.5rem;
+}
+
+.fix[data-missing] {
+  border-left-color: var(--faded);
+}
+
+.fix code,
+.fix pre {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.9375rem;
+}
+
+.fix pre {
+  width: fit-content;
+  margin-top: 1rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--sheet);
+}
+
+/* Error rate against normal */
+
+.rates {
+  padding: 1rem var(--margin) 0.75rem;
+  background: var(--paper);
+}
+
+.service small[data-source] {
+  color: var(--red);
+}
+
+.normal::before {
+  content: "";
+  display: inline-block;
+  width: 1.5rem;
+  margin-right: 0.4rem;
+  vertical-align: 0.3rem;
+  border-top: 2px dashed var(--ink);
 }

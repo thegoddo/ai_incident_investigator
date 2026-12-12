@@ -76,7 +76,7 @@ This is the statistical report, which is what you get without an API key.
 
 **Uploaded files.** A file goes through the same detector in one pass. If it is too short to show what is normal, every service that logged errors is suspected. Its logs never mix with live ones.
 
-**Web app.** Each affected service gets a chart on a shared scale, with the suspected source in red and the incident shaded. The page opens on the signal that gave the source away: errors, response time or log volume.
+**Web app.** Each incident opens on the verdict, and the fix when an AI model wrote the report; without an API key it says one is needed. A sidebar leads to the timeline (each service's error rate against its own average before the incident, and what changed in order), the data flow (one failing request as a waterfall across services, and the order the trouble spread in) and the cited log lines.
 
 **Delivery.** Kafka delivers at least once, so every step can safely run twice. A batch that keeps failing is retried for about a minute and then moved to a dead-letter topic.
 

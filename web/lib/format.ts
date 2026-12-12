@@ -18,3 +18,20 @@ export const list = (items: string[]) =>
 
 /** Variable parts of a log message are stored as <*>. */
 export const readable = (text: string) => text.replaceAll("<*>", "…");
+
+const MINUTE = 60_000;
+
+/** Round times for an axis between start and end, about seven of them. */
+export function timeTicks(start: number, end: number) {
+  const steps = [0.25, 0.5, 1, 2, 5, 10, 30, 60, 180, 360, 720, 1440, 2880, 10080];
+  const step = (steps.find((m) => (end - start) / (m * MINUTE) <= 7) ?? 43200) * MINUTE;
+  const ticks = [];
+  for (let at = Math.ceil(start / step) * step; at <= end; at += step) ticks.push(at);
+  return ticks;
+}
+
+/** How to label ticks: dates when they are days apart, seconds when under a minute apart. */
+export function tickLabel(ticks: number[]) {
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : MINUTE;
+  return step >= 1440 * MINUTE ? shortDate : step < MINUTE ? preciseClock : clock;
+}

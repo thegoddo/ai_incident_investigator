@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 export const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
@@ -21,14 +22,24 @@ export type Incident = {
   report: Report | null;
 };
 
+export type Metric = "log_count" | "error_rate" | "p95_latency_ms";
+
 export type Deviation = {
-  metric: "log_count" | "error_rate" | "p95_latency_ms";
+  metric: Metric;
+  value: number;
+  baseline: number;
   z_score: number;
 };
 
-export type IncidentDetail = Incident & {
-  anomalies: { service: string; deviations: Deviation[] }[];
+export type Anomaly = {
+  service: string;
+  window_start: string;
+  window_end: string;
+  score: number;
+  deviations: Deviation[];
 };
+
+export type IncidentDetail = Incident & { anomalies: Anomaly[] };
 
 export type Reading = { count: number; errors: number; p95_latency_ms: number | null };
 
@@ -57,10 +68,9 @@ async function get<T>(path: string): Promise<T> {
   return response.json();
 }
 
-export const getIncidents = () => get<Incident[]>("/v1/incidents");
-export const getIncident = (id: string) =>
-  get<IncidentDetail>(`/v1/incidents/${encodeURIComponent(id)}`);
-export const getSignals = (id: string) =>
-  get<Signals>(`/v1/incidents/${encodeURIComponent(id)}/signals`);
-export const getEvidence = (id: string) =>
-  get<CitedLog[]>(`/v1/incidents/${encodeURIComponent(id)}/evidence`);
+// The sidebar and the page both need the incident: cache() asks the API once per render.
+const path = (id: string, rest = "") => `/v1/incidents/${encodeURIComponent(id)}${rest}`;
+export const getIncidents = cache(() => get<Incident[]>("/v1/incidents"));
+export const getIncident = cache((id: string) => get<IncidentDetail>(path(id)));
+export const getSignals = cache((id: string) => get<Signals>(path(id, "/signals")));
+export const getEvidence = cache((id: string) => get<CitedLog[]>(path(id, "/evidence")));
