@@ -68,6 +68,41 @@ Next steps:
 
 This is the statistical report, which is what you get without an API key.
 
+## Send your own logs
+
+Live logs come in through one endpoint, `POST /v1/logs`. There is no agent to install: your app, or a script that follows your log files, posts them in batches.
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/logs -H 'Content-Type: application/json' -d '{
+  "logs": [
+    {
+      "timestamp": "2026-12-13T10:15:02.123Z",
+      "service": "payments",
+      "level": "ERROR",
+      "message": "card provider returned HTTP 503",
+      "trace_id": "4bf92f3577b34da6",
+      "latency_ms": 812
+    }
+  ]
+}'
+```
+
+It answers `202 {"accepted": 1}`.
+
+- `timestamp`, `service` and `message` are required. The timestamp needs a time zone. A batch with a timestamp more than a minute in the future is rejected.
+- `level` is one of `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`, in capitals, so convert `warn` or `error` before sending. It defaults to `INFO`.
+- `trace_id` is optional, but it is how the app learns which services call each other and where a failure started. Use the same id in every service that handles one request.
+- `latency_ms` is optional. Without it, slowdowns are not detected.
+- A batch holds 1 to 1000 logs.
+
+**No open connection is needed.** It is plain HTTP, not a WebSocket: each request stands on its own, and the sender can stop and start at any time. Do send promptly, every second or two:
+
+- Time comes from the logs. A 10-second window closes once any service has sent logs 5 seconds past its end, and logs that arrive for a closed window are dropped. Keep clocks in sync and don't hold logs back for long.
+- If logs stop arriving for a while, the windows next to the gap are skipped rather than reported as an outage.
+- Each service needs about 5 minutes of logs before anything can be flagged for it.
+
+The API has no authentication and listens only on `127.0.0.1:8000`. To send logs from another machine, put a proxy with authentication in front of it.
+
 - Web app: http://127.0.0.1:3000
 - API docs: http://127.0.0.1:8000/docs
 - Traces: http://127.0.0.1:16686. One trace follows a request from `POST /v1/logs` through Kafka to the investigation.
