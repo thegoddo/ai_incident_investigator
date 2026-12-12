@@ -11,7 +11,7 @@ participant "API" as api
 queue "Kafka" as kafka
 participant "Workers" as workers
 database "PostgreSQL" as pg
-cloud "LLM" as llm
+participant "LLM\n(Claude or Gemini)" as llm
 
 == Live logs ==
 user -> api : POST /v1/logs (batch of up to 1000)
