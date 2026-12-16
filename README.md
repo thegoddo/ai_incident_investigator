@@ -155,6 +155,57 @@ Severity 100% is an outage. At 10%, 6% of the service's requests fail, or its ow
 - "Which service failed first" relies on reasonably synchronised clocks.
 - The API has no authentication, so the compose file binds it to localhost.
 
+## Deploying the upload-only demo
+
+With `LIVE=false` the app only takes uploaded files, and needs nothing but PostgreSQL: no Kafka, Redis, Jaeger or workers. The API investigates each upload itself, one at a time, and finishes interrupted investigations when it restarts. `POST /v1/logs` answers 503.
+
+**1. Neon.** Create a project and copy the *direct* connection string: turn off **Connection pooling**, so the host has no `-pooler` in it. Then change its start and its end, because asyncpg does not understand `sslmode` or `channel_binding`:
+
+```text
+Neon gives you:  postgresql://USER:PASSWORD@HOST.neon.tech/neondb?sslmode=require&channel_binding=require
+DATABASE_URL:    postgresql+asyncpg://USER:PASSWORD@HOST.neon.tech/neondb?ssl=require
+```
+
+**2. Render.** Create a Web Service from this repository, with Docker as the language and the Root Directory left empty.
+
+| Setting | Value |
+|---|---|
+| Docker Command | `api --host 0.0.0.0 --port 10000` |
+| Pre-Deploy Command | `init` (paid instances only) |
+| Health Check Path | Leave it empty. `/health` queries the database, so frequent checks would keep Neon from going to sleep |
+
+| Environment variable | Value |
+|---|---|
+| `DATABASE_URL` | The one from step 1 |
+| `LIVE` | `false` |
+| `ALLOW_KEY_CHANGES` | `false`, so visitors cannot replace or delete your model key |
+| `OTLP_ENDPOINT` | Empty |
+| `GEMINI_API_KEY` | Optional. Without it, visitors get the statistical report. With it, every upload spends your quota, so set a limit at Google |
+
+Both commands are arguments to the image's entrypoint, `incident-investigator`. If Render reports that `api` or `init` was not found, put `incident-investigator` in front of it.
+
+Render's free instances have no pre-deploy command. Run `init` once from your own machine instead, in the repository root, before the first deploy and after any change to the tables:
+
+```bash
+pip install -e .
+LIVE=false OTLP_ENDPOINT= DATABASE_URL='postgresql+asyncpg://...?ssl=require' incident-investigator init
+```
+
+`init` creates the tables and, if there are no uploads yet, loads and investigates `web/public/sample.log`. It can safely run again.
+
+**3. Vercel.** Import the repository, set the Root Directory to `web`, and add the environment variable `API_URL` with the address of the Render service, such as `https://your-service.onrender.com` (no slash at the end). Vercel refuses uploads over 4.5 MB, so the demo says 4 MB where the full app takes 20 MB.
+
+**4. Cleanup.** This deletes files uploaded more than 7 days ago, with their logs, anomalies and incidents, and leaves live data alone. If no uploads are left, it loads the sample again. Run it on a schedule with the same variables as `init`:
+
+```bash
+incident-investigator cleanup --days 7
+```
+
+Good to know:
+
+- Render's free tier sleeps after 15 minutes without visitors, so the first request after that takes about 50 seconds.
+- Everyone sees every upload, and nothing limits how many files a visitor can send. The Render address is public too, not only the Vercel one.
+
 ## Development
 
 ```bash

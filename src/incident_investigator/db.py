@@ -81,7 +81,8 @@ class AnomalyRow(Base):
 
 
 def connect(settings: Settings) -> tuple[AsyncEngine, Sessions]:
-    engine = create_async_engine(settings.database_url)
+    # A hosted database such as Neon drops idle connections when it goes to sleep.
+    engine = create_async_engine(settings.database_url, pool_pre_ping=not settings.live)
     return engine, async_sessionmaker(engine, expire_on_commit=False)
 
 

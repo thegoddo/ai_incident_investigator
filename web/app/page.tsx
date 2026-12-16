@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { DashboardControls } from "@/components/dashboard-controls";
 import { LogStream } from "@/components/log-stream";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { VolumeChart } from "@/components/volume-chart";
-import { getIncidents, getOverview, type Overview, RANGES, type Range, type Totals } from "@/lib/api";
+import { getIncidents, getMode, getOverview, type Overview, RANGES, type Range, type Totals } from "@/lib/api";
 import { clock, date, preciseClock, readable, shortDate } from "@/lib/format";
 import { percent } from "@/lib/incident";
 
@@ -228,7 +229,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const query = await searchParams;
   const range: Range = RANGES.includes(query.range as Range) ? (query.range as Range) : "24h";
   const upload = typeof query.upload === "string" ? query.upload : undefined;
-  const [overview, incidents] = await Promise.all([getOverview(range, upload), getIncidents()]);
+  const [mode, incidents] = await Promise.all([getMode(), getIncidents()]);
   const uploads = incidents
     .filter((incident) => incident.upload_name)
     .map((incident) => ({
@@ -236,6 +237,21 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       name: incident.upload_name as string,
       when: `logs from ${shortDate(incident.started_at)}`,
     }));
+  if (!mode.live && !upload) {
+    // Goes to its own address, so the page does not change when someone else uploads a file.
+    if (uploads[0]) redirect(`/?upload=${uploads[0].id}`);
+    return (
+      <main className="dashboard">
+        <section className="panel empty-state">
+          <h2>No files yet</h2>
+          <p>
+            <Link href="/investigations#upload">Upload a log file</Link> to see it here.
+          </p>
+        </section>
+      </main>
+    );
+  }
+  const overview = await getOverview(range, upload);
   const span = SPAN[range];
   const live = overview.source === "live";
   const receiving =
@@ -261,7 +277,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             )}
           </p>
         </div>
-        <DashboardControls range={range} upload={upload} uploads={uploads} />
+        <DashboardControls live={mode.live} range={range} upload={upload} uploads={uploads} />
       </header>
 
       {overview.totals.logs === 0 ? (

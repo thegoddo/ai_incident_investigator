@@ -16,12 +16,14 @@ const RANGE_LABEL: Record<Range, string> = {
 
 type Upload = { id: string; name: string; when: string };
 
-/** What the dashboard covers: live traffic over a range, or one uploaded file. */
+/** What the dashboard covers: live traffic over a range (if there is any), or one uploaded file. */
 export function DashboardControls({
+  live,
   range,
   upload,
   uploads,
 }: {
+  live: boolean;
   range: Range;
   upload?: string;
   uploads: Upload[];
@@ -36,7 +38,10 @@ export function DashboardControls({
           value={upload ?? ""}
           onChange={(e) => router.push(e.target.value ? `/?upload=${e.target.value}` : `/?range=${range}`)}
         >
-          <NativeSelectOption value="">Live traffic</NativeSelectOption>
+          {live && <NativeSelectOption value="">Live traffic</NativeSelectOption>}
+          {upload && !uploads.some(({ id }) => id === upload) && (
+            <NativeSelectOption value={upload}>An older upload</NativeSelectOption>
+          )}
           {uploads.map(({ id, name, when }) => (
             <NativeSelectOption key={id} value={id}>
               {name}, {when}

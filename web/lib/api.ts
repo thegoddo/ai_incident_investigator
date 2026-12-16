@@ -121,6 +121,11 @@ export type ModelChoice = {
   /** "app" when the key was added in this web app, "env" when it comes from .env. */
   source: "app" | "env" | null;
   key_ends: string | null;
+  /** False in a public demo, where visitors may not touch the owner's key. */
+  can_change: boolean;
 };
 
 export const getModel = cache(() => get<ModelChoice>("/v1/model"));
+
+/** Live is false in a demo that only takes uploaded files. */
+export const getMode = cache(() => get<{ live: boolean }>("/v1/mode"));

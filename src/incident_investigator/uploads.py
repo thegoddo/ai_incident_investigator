@@ -1,10 +1,14 @@
 """Turns an uploaded log file into an incident, using the same detector as live traffic."""
 
+import asyncio
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from pathlib import PurePath
 from uuid import uuid4
 
-from incident_investigator.db import AnomalyRow, Incident, Sessions
+from sqlalchemy import delete, select
+
+from incident_investigator.db import AnomalyRow, Incident, Log, Sessions
 from incident_investigator.detection import (
     MIN_HISTORY,
     MIN_SPREAD,
@@ -12,6 +16,7 @@ from incident_investigator.detection import (
     WindowStats,
     detect,
 )
+from incident_investigator.parsing import parse_logs
 from incident_investigator.schemas import Anomaly, Deviation, LogEvent
 from incident_investigator.store import save_logs
 
@@ -117,3 +122,40 @@ async def create_incident(
         await session.flush()
         session.add_all(AnomalyRow.of(anomaly, incident.id) for anomaly in anomalies)
     return incident
+
+
+class NoLogs(ValueError):
+    """The file has no line with a timestamp."""
+
+
+def decode(body: bytes) -> str:
+    # PowerShell saves redirected output as UTF-16.
+    utf16 = body.startswith((b"\xff\xfe", b"\xfe\xff"))
+    return body.decode("utf-16" if utf16 else "utf-8", errors="replace")
+
+
+async def save_upload(
+    sessions: Sessions, name: str | None, body: bytes
+) -> tuple[Incident, int, int]:
+    """The new incident, how many logs the file had, and how many lines were skipped."""
+
+    def read() -> tuple[list[LogEvent], int, list[Anomaly]]:
+        logs, skipped = parse_logs(decode(body), PurePath(name).stem if name else "app")
+        return logs, skipped, find_anomalies(logs) if logs else []
+
+    logs, skipped, anomalies = await asyncio.to_thread(read)
+    if not logs:
+        raise NoLogs("No log lines found. Each one needs a timestamp.")
+    incident = await create_incident(sessions, name or "pasted logs", logs, anomalies)
+    return incident, len(logs), skipped
+
+
+async def delete_uploads(sessions: Sessions, before: datetime) -> int:
+    """Delete files uploaded before a time, with everything found in them. Live data stays."""
+    old = select(Incident.id).where(Incident.upload_name.is_not(None), Incident.revised_at < before)
+    async with sessions.begin() as session:
+        ids = list(await session.scalars(old))
+        await session.execute(delete(Log).where(Log.upload_id.in_(ids)))
+        await session.execute(delete(AnomalyRow).where(AnomalyRow.incident_id.in_(ids)))
+        await session.execute(delete(Incident).where(Incident.id.in_(ids)))
+    return len(ids)

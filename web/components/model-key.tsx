@@ -22,13 +22,14 @@ import { PROVIDER_NAME } from "@/lib/format";
 export const OPEN_MODEL_KEY = "open-model-key";
 
 type Provider = keyof typeof PROVIDER_NAME;
-const NONE: ModelChoice = { provider: null, model: null, source: null, key_ends: null };
+const NONE: ModelChoice = { provider: null, model: null, source: null, key_ends: null, can_change: true };
 
 /** The masthead button that shows which model key is in use, and the dialog that changes it. */
 export function ModelKey() {
   const router = useRouter();
   const [isOpen, setOpen] = useState(false);
   const [choice, setChoice] = useState<ModelChoice>(NONE);
+  const [asked, setAsked] = useState(false);
   const [provider, setProvider] = useState<Provider>("anthropic");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState<"checking" | "removing" | null>(null);
@@ -39,6 +40,7 @@ export function ModelKey() {
       const answer = await fetch("/api/model", { cache: "no-store" });
       if (answer.ok) setChoice(await answer.json());
     } catch {}
+    setAsked(true);
   }, []);
 
   const open = useCallback(() => {
@@ -80,11 +82,19 @@ export function ModelKey() {
     void change("PUT", JSON.stringify({ provider, api_key: key }));
   }
 
+  if (!choice.can_change) return null;
+
   const name = choice.provider ? PROVIDER_NAME[choice.provider] : null;
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={open} className={name ? "font-mono" : undefined}>
+      {/* Hidden until the API has said whether keys can be changed here at all. */}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={open}
+        className={`${name ? "font-mono" : ""} ${asked ? "" : "invisible"}`}
+      >
         {name ? `${name} key …${choice.key_ends}` : "Add API key"}
       </Button>
       <Dialog open={isOpen} onOpenChange={setOpen}>

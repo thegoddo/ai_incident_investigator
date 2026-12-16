@@ -24,6 +24,13 @@ export function Upload() {
         method: "POST",
         body: logs,
       });
+      if (answer.status === 413) {
+        // The host may refuse a large file before it reaches the API, and not in JSON.
+        const { detail } = await answer.json().catch(() => ({}));
+        setMessage(typeof detail === "string" ? detail : "This file is too large to upload here.");
+        setReading(null);
+        return;
+      }
       const result = await answer.json();
       if (!answer.ok) {
         const { detail } = result;

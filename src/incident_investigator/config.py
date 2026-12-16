@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     otlp_endpoint: str | None = "http://127.0.0.1:14318/v1/traces"
     topic_prefix: str = ""
 
+    # Off for a public demo that only takes uploaded files and has no Kafka, Redis or workers.
+    live: bool = True
+    # Off where strangers can reach the app, so they cannot replace or delete the owner's key.
+    allow_key_changes: bool = True
+
     window_seconds: int = 10
     # How long to wait after an incident last spread before investigating it.
     settle_seconds: float = 15

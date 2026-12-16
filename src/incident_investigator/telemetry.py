@@ -8,7 +8,7 @@ from incident_investigator.config import Settings
 
 
 def setup_tracing(settings: Settings, service_name: str) -> None:
-    if settings.otlp_endpoint is None:
+    if not settings.otlp_endpoint:
         return
     provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(settings.otlp_endpoint)))

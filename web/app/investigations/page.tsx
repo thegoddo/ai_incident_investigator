@@ -1,9 +1,9 @@
 import { IncidentList } from "@/components/incident-list";
 import { Upload } from "@/components/upload";
-import { getIncidents } from "@/lib/api";
+import { getIncidents, getMode } from "@/lib/api";
 
 export default async function Investigations() {
-  const incidents = await getIncidents();
+  const [incidents, { live }] = await Promise.all([getIncidents(), getMode()]);
   return (
     <main>
       <section className="start">
@@ -13,11 +13,17 @@ export default async function Investigations() {
             Give it your logs. It finds where the trouble started, why, and which log lines show it.
           </p>
           <p className="aside">
-            Reads JSON, CSV, nginx, syslog, Docker and plain text, up to 20 MB. Every entry needs a
+            Reads JSON, CSV, nginx, syslog, Docker and plain text, up to {live ? 20 : 4} MB. Every entry needs a
             timestamp.
           </p>
         </div>
         <div id="upload">
+          {!live && (
+            <p className="mb-4 font-bold">
+              This is a public demo. Uploads are visible to other visitors, so don&apos;t upload
+              real logs.
+            </p>
+          )}
           <Upload />
         </div>
       </section>

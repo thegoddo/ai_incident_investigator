@@ -30,6 +30,7 @@ class ModelChoice(BaseModel):
     model: str | None = None
     source: Literal["app", "env"] | None = None
     key_ends: str | None = None
+    can_change: bool = True
 
 
 async def saved_key(sessions: Sessions) -> SavedKey | None:
@@ -64,11 +65,16 @@ def pick(
 def describe(settings: Settings, saved: SavedKey | None) -> ModelChoice:
     choice = pick(settings, saved)
     if choice is None:
-        return ModelChoice()
+        return ModelChoice(can_change=settings.allow_key_changes)
     provider, key, source = choice
     model = settings.anthropic_model if provider == "anthropic" else settings.gemini_model
     return ModelChoice(
-        provider=provider, model=model, source=source, key_ends=key.get_secret_value()[-4:]
+        provider=provider,
+        model=model,
+        source=source,
+        # Visitors who cannot change the key have no use for any part of it.
+        key_ends=key.get_secret_value()[-4:] if settings.allow_key_changes else None,
+        can_change=settings.allow_key_changes,
     )
 
 
