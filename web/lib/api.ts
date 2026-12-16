@@ -123,6 +123,8 @@ export type ModelChoice = {
   key_ends: string | null;
   /** False in a public demo, where visitors may not touch the owner's key. */
   can_change: boolean;
+  /** True in that demo: visitors use a key of their own, kept in their browser. */
+  own_key: boolean;
 };
 
 export const getModel = cache(() => get<ModelChoice>("/v1/model"));

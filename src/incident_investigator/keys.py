@@ -31,6 +31,8 @@ class ModelChoice(BaseModel):
     source: Literal["app", "env"] | None = None
     key_ends: str | None = None
     can_change: bool = True
+    # In the public demo, visitors send their own key along with their own requests instead.
+    own_key: bool = False
 
 
 async def saved_key(sessions: Sessions) -> SavedKey | None:
@@ -62,10 +64,15 @@ def pick(
     return None
 
 
+def takes_own_keys(settings: Settings) -> bool:
+    # Only an investigation in this process can use one: a key must never go through Kafka.
+    return not settings.live and not settings.allow_key_changes
+
+
 def describe(settings: Settings, saved: SavedKey | None) -> ModelChoice:
     choice = pick(settings, saved)
     if choice is None:
-        return ModelChoice(can_change=settings.allow_key_changes)
+        return ModelChoice(can_change=settings.allow_key_changes, own_key=takes_own_keys(settings))
     provider, key, source = choice
     model = settings.anthropic_model if provider == "anthropic" else settings.gemini_model
     return ModelChoice(
@@ -75,6 +82,7 @@ def describe(settings: Settings, saved: SavedKey | None) -> ModelChoice:
         # Visitors who cannot change the key have no use for any part of it.
         key_ends=key.get_secret_value()[-4:] if settings.allow_key_changes else None,
         can_change=settings.allow_key_changes,
+        own_key=takes_own_keys(settings),
     )
 
 

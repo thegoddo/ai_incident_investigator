@@ -127,9 +127,9 @@ export default async function Overview({ params }: PageProps<"/incidents/[id]">)
               ? `This verdict comes from log statistics alone, so there is no fix yet. Ask ${model} to investigate it again; this page updates when the answer is in.`
               : choice.can_change
                 ? "This verdict comes from log statistics alone. A suggested fix needs a Claude or Gemini API key, which you can add here."
-                : "This verdict comes from log statistics alone. No AI model is connected to this demo."}
+                : "This verdict comes from log statistics alone. Add your own Claude or Gemini API key to have AI investigate it and suggest a fix; this page updates when the answer is in."}
           </p>
-          {(model || choice.can_change) && <AskAgain id={incident.id} model={model} />}
+          {(model || choice.can_change || choice.own_key) && <AskAgain id={incident.id} model={model} />}
         </section>
       )}
     </main>

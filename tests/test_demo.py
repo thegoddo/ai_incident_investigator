@@ -11,9 +11,9 @@ from pydantic import SecretStr
 from sqlalchemy import func, select, update
 
 from incident_investigator import __main__ as cli
-from incident_investigator import local
+from incident_investigator import api, local
 from incident_investigator.api import create_app
-from incident_investigator.db import AnomalyRow, Incident, Log
+from incident_investigator.db import AnomalyRow, Incident, Log, Setting
 from incident_investigator.simulator import Fault, simulate
 from incident_investigator.store import record_anomaly, save_logs
 from incident_investigator.telemetry import setup_tracing
@@ -186,3 +186,77 @@ async def test_cleanup_deletes_only_old_uploads(sessions, simulated):
         assert set(await session.scalars(select(AnomalyRow.incident_id))) == {new.id, live.id}
         assert set(await session.scalars(select(Log.upload_id).distinct())) == {new.id, None}
     assert await count(sessions, Log) == 2 * len(simulated)
+
+
+@pytest.fixture
+def models(monkeypatch):
+    """Which key each investigation got, without calling a real model."""
+    used = []
+    monkeypatch.setattr(local, "build_model", lambda _, key: used.append(key))
+    return used
+
+
+@pytest.mark.integration
+async def test_visitors_use_their_own_key_for_their_own_requests_only(client, sessions, models):
+    assert (await client.get("/v1/model")).json()["own_key"] is True
+    own = {"x-model-provider": "gemini", "x-model-key": "visitor-key-1"}
+
+    mine = (await client.post("/v1/uploads?name=a.log", content=ERROR, headers=own)).json()
+    await finished(client, mine["incident_id"])
+    other = (await client.post("/v1/uploads?name=b.log", content=ERROR)).json()
+    await finished(client, other["incident_id"])
+    again = own | {"x-model-key": "visitor-key-2"}
+    await client.post(f"/v1/incidents/{other['incident_id']}/investigate", headers=again)
+    await finished(client, other["incident_id"])
+
+    assert [key and key.api_key.get_secret_value() for key in models] == [
+        "visitor-key-1",
+        None,
+        "visitor-key-2",
+    ]
+    assert await count(sessions, Setting) == 0
+    assert "visitor-key" not in (await client.get(f"/v1/incidents/{mine['incident_id']}")).text
+
+
+@pytest.mark.integration
+async def test_a_visitors_key_is_checked_but_not_kept(client, sessions, monkeypatch):
+    async def check(_, key):
+        return None if key == "good-key-1" else "Google did not accept this key."
+
+    monkeypatch.setattr(api, "check_key", check)
+    good, bad = [
+        await client.post("/v1/model/check", json={"provider": "gemini", "api_key": key})
+        for key in ("good-key-1", "bad-key-1")
+    ]
+    assert (good.status_code, good.json()["provider"]) == (200, "gemini")
+    assert (bad.status_code, bad.json()["detail"]) == (400, "Google did not accept this key.")
+    assert await count(sessions, Setting) == 0
+
+
+@pytest.mark.integration
+async def test_one_slow_investigation_does_not_hold_up_the_others(client, monkeypatch):
+    gate, real, runs = asyncio.Event(), local.run_investigation, []
+
+    async def slow_at_first(*args):
+        runs.append(args[2])
+        if len(runs) == 1:
+            await gate.wait()
+        return await real(*args)
+
+    monkeypatch.setattr(local, "run_investigation", slow_at_first)
+    slow = (await client.post("/v1/uploads?name=a.log", content=ERROR)).json()["incident_id"]
+    quick = (await client.post("/v1/uploads?name=b.log", content=ERROR)).json()["incident_id"]
+    await finished(client, quick)
+    assert (await client.get(f"/v1/incidents/{slow}")).json()["status"] == "investigating"
+    gate.set()
+    await finished(client, slow)
+
+
+@pytest.mark.integration
+async def test_the_live_app_ignores_keys_in_requests(demo, sessions):
+    live = demo.model_copy(update={"live": True, "allow_key_changes": True})
+    transport = httpx.ASGITransport(create_app(live))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.get("/v1/model")).json()["own_key"] is False
+        key = {"provider": "gemini", "api_key": "visitor-key"}
+        assert (await client.post("/v1/model/check", json=key)).status_code == 404

@@ -17,18 +17,25 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { ModelChoice } from "@/lib/api";
 import { PROVIDER_NAME } from "@/lib/format";
+import { keepOwnKey, useOwnKey } from "@/lib/own-key";
 
 /** Other parts of the page open the key dialog by sending this event. */
 export const OPEN_MODEL_KEY = "open-model-key";
 
 type Provider = keyof typeof PROVIDER_NAME;
-const NONE: ModelChoice = { provider: null, model: null, source: null, key_ends: null, can_change: true };
+const NONE: ModelChoice = { provider: null, model: null, source: null, key_ends: null, can_change: true, own_key: false };
 
 /** The masthead button that shows which model key is in use, and the dialog that changes it. */
 export function ModelKey() {
   const router = useRouter();
   const [isOpen, setOpen] = useState(false);
-  const [choice, setChoice] = useState<ModelChoice>(NONE);
+  const [served, setChoice] = useState<ModelChoice>(NONE);
+  const own = useOwnKey();
+  // In the public demo the key is the visitor's and stays in this tab; otherwise the app keeps it.
+  const choice: ModelChoice =
+    served.own_key && own
+      ? { ...served, ...own, source: "app", key_ends: own.api_key.slice(-4) }
+      : served;
   const [asked, setAsked] = useState(false);
   const [provider, setProvider] = useState<Provider>("anthropic");
   const [key, setKey] = useState("");
@@ -58,15 +65,26 @@ export function ModelKey() {
 
   async function change(method: "PUT" | "DELETE", body?: string) {
     setProblem(null);
+    if (served.own_key && method === "DELETE") {
+      keepOwnKey(null);
+      return;
+    }
     setBusy(method === "PUT" ? "checking" : "removing");
     try {
-      const answer = await fetch("/api/model", { method, body });
+      const answer = await fetch("/api/model", {
+        method: served.own_key ? "POST" : method,
+        body,
+      });
       const result = await answer.json();
       if (!answer.ok) {
         setProblem(typeof result.detail === "string" ? result.detail : "The key was not saved.");
         return;
       }
-      setChoice(result);
+      if (served.own_key) {
+        keepOwnKey({ provider: result.provider, model: result.model, api_key: key.trim() });
+      } else {
+        setChoice(result);
+      }
       setKey("");
       router.refresh();
       if (method === "PUT") setOpen(false);
@@ -82,7 +100,7 @@ export function ModelKey() {
     void change("PUT", JSON.stringify({ provider, api_key: key }));
   }
 
-  if (!choice.can_change) return null;
+  if (!choice.can_change && !choice.own_key) return null;
 
   const name = choice.provider ? PROVIDER_NAME[choice.provider] : null;
 
@@ -95,7 +113,7 @@ export function ModelKey() {
         onClick={open}
         className={`${name ? "font-mono" : ""} ${asked ? "" : "invisible"}`}
       >
-        {name ? `${name} key …${choice.key_ends}` : "Add API key"}
+        {name && choice.key_ends ? `${name} key …${choice.key_ends}` : "Add API key"}
       </Button>
       <Dialog open={isOpen} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -108,7 +126,7 @@ export function ModelKey() {
               </DialogDescription>
             </DialogHeader>
             <p className="text-sm text-muted-foreground" role="status">
-              {name
+              {name && choice.key_ends
                 ? `In use: ${name} (${choice.model}), key ending ${choice.key_ends}, ${choice.source === "app" ? "added here" : "from .env"}.`
                 : "No key yet."}
             </p>
@@ -153,10 +171,20 @@ export function ModelKey() {
             )}
 
             <p className="text-sm text-muted-foreground">
-              The key is checked with a free request that lists the provider&apos;s models, then
-              kept in this app&apos;s database and used for every investigation. Only its last four
-              characters are ever shown. A key added here takes the place of one in{" "}
-              <code className="font-mono">.env</code>.
+              The key is checked with a free request that lists the provider&apos;s models, then{" "}
+              {choice.own_key ? (
+                <>
+                  kept in this browser tab until you close it. It is sent only with your own uploads
+                  and questions, through this site to the provider, and is never saved on our side.
+                  Your provider bills you for them. The reports are public, like every upload.
+                </>
+              ) : (
+                <>
+                  kept in this app&apos;s database and used for every investigation. Only its last
+                  four characters are ever shown. A key added here takes the place of one in{" "}
+                  <code className="font-mono">.env</code>.
+                </>
+              )}
             </p>
 
             <DialogFooter>

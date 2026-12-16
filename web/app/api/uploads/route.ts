@@ -1,4 +1,5 @@
 import { API_URL } from "@/lib/api";
+import { keyHeaders } from "@/lib/pass-key";
 
 /** Passes the file on to the API, which the browser cannot reach itself. */
 export async function POST(request: Request) {
@@ -7,6 +8,7 @@ export async function POST(request: Request) {
     const answer = await fetch(`${API_URL}/v1/uploads${search}`, {
       method: "POST",
       body: await request.arrayBuffer(),
+      headers: keyHeaders(request),
     });
     return Response.json(await answer.json(), { status: answer.status });
   } catch {

@@ -3,9 +3,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, computed_field
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import selectinload
 
@@ -22,6 +22,7 @@ from incident_investigator.keys import (
     forget_key,
     save_key,
     saved_key,
+    takes_own_keys,
 )
 from incident_investigator.local import LocalInvestigator
 from incident_investigator.overview import RANGES, Overview, Range, overview
@@ -123,11 +124,22 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="AI Incident Investigator", lifespan=lifespan)
     FastAPIInstrumentor.instrument_app(app, excluded_urls="health")
 
-    async def request_investigation(incident_id: UUID) -> None:
+    def own_key(
+        x_model_provider: Annotated[Provider | None, Header()] = None,
+        x_model_key: Annotated[SecretStr | None, Header(max_length=512)] = None,
+    ) -> SavedKey | None:
+        """The key of a visitor to the public demo, for this one request."""
+        if not (takes_own_keys(settings) and x_model_provider and x_model_key):
+            return None
+        return SavedKey(provider=x_model_provider, api_key=x_model_key)
+
+    OwnKey = Annotated[SavedKey | None, Depends(own_key)]
+
+    async def request_investigation(incident_id: UUID, key: SavedKey | None) -> None:
         if bus:
             await bus.publish(INCIDENTS, IncidentChanged(incident_id=incident_id))
         else:
-            local.start(incident_id)
+            local.start(incident_id, key)
 
     # Dependencies, so that a refusal comes before any complaint about the request body.
     def live_only() -> None:
@@ -149,7 +161,9 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/v1/uploads", status_code=201)
     async def upload_file(
-        request: Request, name: Annotated[str | None, Query(min_length=1, max_length=200)] = None
+        request: Request,
+        own: OwnKey,
+        name: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     ) -> Upload:
         """Analyse a log file, sent as the request body."""
         body = bytearray()
@@ -163,7 +177,7 @@ def create_app(settings: Settings) -> FastAPI:
         except NoLogs as error:
             raise HTTPException(422, str(error)) from error
         if incident.services:
-            await request_investigation(incident.id)
+            await request_investigation(incident.id, own)
         return Upload(logs=logs, skipped=skipped, incident_id=incident.id)
 
     @app.get("/v1/incidents", response_model=list[IncidentSummary])
@@ -228,13 +242,23 @@ def create_app(settings: Settings) -> FastAPI:
         await save_key(sessions, saved)
         return describe(settings, saved)
 
+    @app.post("/v1/model/check")
+    async def check_own_key(key: NewKey) -> ModelChoice:
+        """Tell visitors whether their own key works, and which model it gets. Nothing is kept."""
+        if not takes_own_keys(settings):
+            raise HTTPException(404, "Keys are saved with PUT /v1/model here.")
+        api_key = key.api_key.strip()
+        if problem := await check_key(key.provider, api_key):
+            raise HTTPException(400, problem)
+        return describe(settings, SavedKey(provider=key.provider, api_key=api_key))
+
     @app.delete("/v1/model", dependencies=[Depends(key_changes_only)])
     async def remove_model_key() -> ModelChoice:
         await forget_key(sessions)
         return describe(settings, None)
 
     @app.post("/v1/incidents/{incident_id}/investigate", status_code=202)
-    async def investigate_again(incident_id: UUID) -> None:
+    async def investigate_again(incident_id: UUID, own: OwnKey) -> None:
         """Ask again, for example after a key was added. The old report is dropped."""
         async with sessions.begin() as session:
             incident = await session.get(Incident, incident_id)
@@ -249,7 +273,7 @@ def create_app(settings: Settings) -> FastAPI:
                 .where(Incident.id == incident_id)
                 .values(report=None, investigated_revision=incident.revision - 1)
             )
-        await request_investigation(incident_id)
+        await request_investigation(incident_id, own)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

@@ -21,7 +21,8 @@ export default async function Investigations() {
           {!live && (
             <p className="mb-4 font-bold">
               This is a public demo. Uploads are visible to other visitors, so don&apos;t upload
-              real logs.
+              real logs. For an AI investigation with a suggested fix, first choose Add API key at
+              the top and use your own Claude or Gemini key.
             </p>
           )}
           <Upload />

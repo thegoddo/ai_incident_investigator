@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ownKeyHeaders } from "@/lib/own-key";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useRef, useState } from "react";
 
@@ -23,6 +24,7 @@ export function Upload() {
       const answer = await fetch(`/api/uploads${query}`, {
         method: "POST",
         body: logs,
+        headers: ownKeyHeaders(),
       });
       if (answer.status === 413) {
         // The host may refuse a large file before it reaches the API, and not in JSON.

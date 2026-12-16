@@ -157,7 +157,7 @@ Severity 100% is an outage. At 10%, 6% of the service's requests fail, or its ow
 
 ## Deploying the upload-only demo
 
-With `LIVE=false` the app only takes uploaded files, and needs nothing but PostgreSQL: no Kafka, Redis, Jaeger or workers. The API investigates each upload itself, one at a time, and finishes interrupted investigations when it restarts. `POST /v1/logs` answers 503.
+With `LIVE=false` the app only takes uploaded files, and needs nothing but PostgreSQL: no Kafka, Redis, Jaeger or workers. The API investigates uploads itself, three at a time, and finishes interrupted investigations when it restarts. `POST /v1/logs` answers 503.
 
 **1. Neon.** Create a project and copy the *direct* connection string: turn off **Connection pooling**, so the host has no `-pooler` in it. Then change its start and its end, because asyncpg does not understand `sslmode` or `channel_binding`:
 
@@ -178,7 +178,7 @@ DATABASE_URL:    postgresql+asyncpg://USER:PASSWORD@HOST.neon.tech/neondb?ssl=re
 |---|---|
 | `DATABASE_URL` | The one from step 1 |
 | `LIVE` | `false` |
-| `ALLOW_KEY_CHANGES` | `false`, so visitors cannot replace or delete your model key |
+| `ALLOW_KEY_CHANGES` | `false`, so visitors cannot replace or delete your model key. They can use their own instead, see below |
 | `OTLP_ENDPOINT` | Empty |
 | `GEMINI_API_KEY` | Optional. Without it, visitors get the statistical report. With it, every upload spends your quota, so set a limit at Google |
 
@@ -200,6 +200,8 @@ LIVE=false OTLP_ENDPOINT= DATABASE_URL='postgresql+asyncpg://...?ssl=require' in
 ```bash
 incident-investigator cleanup --days 7
 ```
+
+**Visitors' own keys.** With `LIVE=false` and `ALLOW_KEY_CHANGES=false`, **Add API key** lets each visitor use their own Claude or Gemini key. It stays in their browser tab (`sessionStorage`) and goes along with their own uploads and questions in a header. The API holds it in memory for that one investigation and never writes it to the database or the logs. If the API restarts halfway, the investigation finishes without it, with the statistical report.
 
 Good to know:
 
