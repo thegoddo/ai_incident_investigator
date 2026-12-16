@@ -170,7 +170,7 @@ DATABASE_URL:    postgresql+asyncpg://USER:PASSWORD@HOST.neon.tech/neondb?ssl=re
 
 | Setting | Value |
 |---|---|
-| Docker Command | `api --host 0.0.0.0 --port 10000` |
+| Docker Command | Leave it empty. The image starts the API on port 10000 by itself |
 | Pre-Deploy Command | `init` (paid instances only) |
 | Health Check Path | Leave it empty. `/health` queries the database, so frequent checks would keep Neon from going to sleep |
 
@@ -182,7 +182,7 @@ DATABASE_URL:    postgresql+asyncpg://USER:PASSWORD@HOST.neon.tech/neondb?ssl=re
 | `OTLP_ENDPOINT` | Empty |
 | `GEMINI_API_KEY` | Optional. Without it, visitors get the statistical report. With it, every upload spends your quota, so set a limit at Google |
 
-Both commands are arguments to the image's entrypoint, `incident-investigator`. If Render reports that `api` or `init` was not found, put `incident-investigator` in front of it.
+If Render reports that `init` was not found, use `incident-investigator init`.
 
 Render's free instances have no pre-deploy command. Run `init` once from your own machine instead, in the repository root, before the first deploy and after any change to the tables:
 

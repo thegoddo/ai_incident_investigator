@@ -9,3 +9,5 @@ RUN pip install --no-cache-dir .
 RUN useradd --system app
 USER app
 ENTRYPOINT ["incident-investigator"]
+# For hosts such as Render that start the image without a command. Compose always gives one.
+CMD ["api", "--host", "0.0.0.0", "--port", "10000"]
